@@ -502,6 +502,10 @@ func (m Model) viewCompiling() string {
 		sb.WriteString("  " + spinnerStyle.Render(frame) + "  " + normalItemStyle.Render("Starting compile...") + "\n")
 	}
 
+	if !done {
+		sb.WriteString("\n" + keyHintStyle.Render("  [q/esc] back to dashboard") + "\n")
+	}
+
 	if done {
 		sb.WriteString("\n")
 		// Summary line

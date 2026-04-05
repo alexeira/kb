@@ -53,6 +53,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.CompileOutputTokens = msg.outputTokens
 		m.CompileCostUSD = msg.costUSD
 		m.Loading = false
+		// If user navigated away while compiling, refresh dashboard stats silently.
+		if m.Screen != ScreenCompiling {
+			return m, vaultStatsCmd(m.Config)
+		}
 		// Stay on ScreenCompiling so user can see completed steps + stats.
 		// Auto-sync in background — result will arrive as syncFinishedMsg.
 		return m, syncCmd(m.Config)
@@ -146,8 +150,17 @@ func (m Model) handleKeyPress(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		switch key.String() {
 		case "ctrl+c":
 			return m, tea.Quit
-		case "enter", "esc", "q":
-			// Only navigate away once compile (and auto-sync) are done.
+		case "esc", "q":
+			// Allow navigating back at any time — compile keeps running in background.
+			m.Screen = ScreenDashboard
+			m.CompileSteps = nil
+			if !m.Loading {
+				m.Loading = true
+				return m, vaultStatsCmd(m.Config)
+			}
+			return m, nil
+		case "enter":
+			// Enter only navigates away once compile (and auto-sync) are done.
 			if !m.Loading && m.CompileSummary != "" {
 				m.Screen = ScreenDashboard
 				m.Loading = true
