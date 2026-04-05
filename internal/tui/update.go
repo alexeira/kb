@@ -545,14 +545,9 @@ func reasoningOptionsFor(provider, model string) []string {
 }
 
 func currentReasoningIndex(cfg *config.Config, provider string) int {
-	current := "medium"
-	switch provider {
-	case "codex":
-		current = cfg.Reasoning.Codex.Effort
-	case "opencode":
-		current = cfg.Reasoning.OpenCode.Effort
-	case "claude":
-		current = cfg.Reasoning.Claude.Effort
+	current := cfg.Provider.Effort
+	if current == "" {
+		current = "medium"
 	}
 	options := reasoningOptionsFor(provider, cfg.Provider.Model)
 	if len(options) == 0 {

@@ -434,9 +434,9 @@ func currentReasoningSummary(cfg *config.Config) string {
 		if !llm.SupportsEffort("claude", cfg.Provider.Model) {
 			return "Not available for current model"
 		}
-		return cfg.Reasoning.Claude.Effort
+		return cfg.Provider.Effort
 	case "codex":
-		return cfg.Reasoning.Codex.Effort
+		return cfg.Provider.Effort
 	case "opencode":
 		return "Managed by OpenCode"
 	default:
@@ -567,15 +567,7 @@ func (m Model) llmLine() string {
 	parts = append(parts, modelName)
 
 	// Effort (only if set and meaningful)
-	effort := ""
-	switch provider {
-	case "claude":
-		effort = cfg.Reasoning.Claude.Effort
-	case "codex":
-		effort = cfg.Reasoning.Codex.Effort
-	case "opencode":
-		effort = cfg.Reasoning.OpenCode.Effort
-	}
+	effort := cfg.Provider.Effort
 	if effort != "" && llm.SupportsEffort(provider, cfg.Provider.Model) {
 		parts = append(parts, strings.Title(effort)+" Effort") //nolint:staticcheck
 	}

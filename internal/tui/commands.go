@@ -151,14 +151,7 @@ func saveProviderCmd(cfg *config.Config, providerName, model, effort string, scr
 		cfg.Provider.CLI = providerName
 		cfg.Provider.Model = model
 		if effort != "" {
-			switch providerName {
-			case "claude":
-				cfg.Reasoning.Claude.Effort = effort
-			case "opencode":
-				cfg.Reasoning.OpenCode.Effort = effort
-			case "codex":
-				cfg.Reasoning.Codex.Effort = effort
-			}
+			cfg.Provider.Effort = effort
 		}
 		if err := cfg.Save(); err != nil {
 			return errMsg{err}
@@ -171,14 +164,7 @@ func saveModelCmd(cfg *config.Config, model, effort, provider string, screen Scr
 	return func() tea.Msg {
 		cfg.Provider.Model = model
 		if effort != "" {
-			switch provider {
-			case "claude":
-				cfg.Reasoning.Claude.Effort = effort
-			case "opencode":
-				cfg.Reasoning.OpenCode.Effort = effort
-			case "codex":
-				cfg.Reasoning.Codex.Effort = effort
-			}
+			cfg.Provider.Effort = effort
 		}
 		if err := cfg.Save(); err != nil {
 			return errMsg{err}
@@ -189,14 +175,7 @@ func saveModelCmd(cfg *config.Config, model, effort, provider string, screen Scr
 
 func saveReasoningCmd(cfg *config.Config, provider, value string, screen Screen, cursor int) tea.Cmd {
 	return func() tea.Msg {
-		switch provider {
-		case "codex":
-			cfg.Reasoning.Codex.Effort = value
-		case "opencode":
-			cfg.Reasoning.OpenCode.Effort = value
-		case "claude":
-			cfg.Reasoning.Claude.Effort = value
-		}
+		cfg.Provider.Effort = value
 		if err := cfg.Save(); err != nil {
 			return errMsg{err}
 		}
@@ -232,15 +211,7 @@ func buildProvider(cfg *config.Config) (llm.Provider, error) {
 	if binary == "" {
 		return nil, fmt.Errorf("no LLM provider configured")
 	}
-	opts := llm.RuntimeOptions{}
-	switch binary {
-	case "claude":
-		opts.ReasoningEffort = cfg.Reasoning.Claude.Effort
-	case "codex":
-		opts.ReasoningEffort = cfg.Reasoning.Codex.Effort
-	case "opencode":
-		opts.ReasoningEffort = cfg.Reasoning.OpenCode.Effort
-	}
+	opts := llm.RuntimeOptions{ReasoningEffort: cfg.Provider.Effort}
 	return llm.NewCLIProvider(binary, cfg.Provider.Model, opts)
 }
 

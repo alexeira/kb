@@ -335,9 +335,8 @@ func configCmd() *cobra.Command {
 				fmt.Printf("Config file: %s\n\n", p)
 			}
 			fmt.Printf("[vault]\npath = %q\n\n", cfg.Vault.Path)
-			fmt.Printf("[provider]\ncli   = %q\nmodel = %q\n\n", cfg.Provider.CLI, cfg.Provider.Model)
-			fmt.Printf("[git]\nauto_sync = %v\nremote    = %q\nbranch    = %q\n",
-				cfg.Git.AutoSync, cfg.Git.Remote, cfg.Git.Branch)
+			fmt.Printf("[provider]\ncli    = %q\nmodel  = %q\neffort = %q\n\n", cfg.Provider.CLI, cfg.Provider.Model, cfg.Provider.Effort)
+			fmt.Printf("[git]\nremote = %q\nbranch = %q\n", cfg.Git.Remote, cfg.Git.Branch)
 			return nil
 		},
 	}
@@ -387,15 +386,7 @@ func buildProvider(cfg *config.Config) (llm.Provider, error) {
 	if binary == "" {
 		return nil, fmt.Errorf("no LLM provider configured\nRun `kb` to open setup or set [provider].cli in `kb config`")
 	}
-	opts := llm.RuntimeOptions{}
-	switch binary {
-	case "claude":
-		opts.ReasoningEffort = cfg.Reasoning.Claude.Effort
-	case "codex":
-		opts.ReasoningEffort = cfg.Reasoning.Codex.Effort
-	case "opencode":
-		opts.ReasoningEffort = cfg.Reasoning.OpenCode.Effort
-	}
+	opts := llm.RuntimeOptions{ReasoningEffort: cfg.Provider.Effort}
 	return llm.NewCLIProvider(binary, cfg.Provider.Model, opts)
 }
 

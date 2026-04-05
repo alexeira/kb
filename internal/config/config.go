@@ -11,10 +11,9 @@ import (
 
 // Config holds all kb configuration.
 type Config struct {
-	Vault     VaultConfig     `toml:"vault"`
-	Provider  ProviderConfig  `toml:"provider"`
-	Git       GitConfig       `toml:"git"`
-	Reasoning ReasoningConfig `toml:"reasoning"`
+	Vault    VaultConfig    `toml:"vault"`
+	Provider ProviderConfig `toml:"provider"`
+	Git      GitConfig      `toml:"git"`
 }
 
 // VaultConfig holds the path to the active vault.
@@ -22,41 +21,25 @@ type VaultConfig struct {
 	Path string `toml:"path"`
 }
 
-// ProviderConfig selects the LLM backend.
+// ProviderConfig selects the LLM backend and its runtime options.
 type ProviderConfig struct {
-	CLI   string `toml:"cli"`   // "claude" | "opencode" | "codex"
-	Model string `toml:"model"` // e.g. "sonnet" | "gpt-5.4"
+	CLI    string `toml:"cli"`    // "claude" | "opencode" | "codex"
+	Model  string `toml:"model"`  // e.g. "sonnet" | "gpt-5.4"
+	Effort string `toml:"effort"` // "low" | "medium" | "high"
 }
 
-// GitConfig controls automatic git operations.
+// GitConfig controls git sync operations.
 type GitConfig struct {
-	AutoSync bool   `toml:"auto_sync"`
-	Remote   string `toml:"remote"`
-	Branch   string `toml:"branch"`
-}
-
-// ReasoningConfig stores provider-specific reasoning controls.
-type ReasoningConfig struct {
-	OpenCode EffortConfig `toml:"opencode"`
-	Codex    EffortConfig `toml:"codex"`
-	Claude   EffortConfig `toml:"claude"`
-}
-
-type EffortConfig struct {
-	Effort string `toml:"effort"`
+	Remote string `toml:"remote"`
+	Branch string `toml:"branch"`
 }
 
 // Default returns a Config with safe out-of-the-box values.
 func Default() *Config {
 	return &Config{
 		Vault:    VaultConfig{Path: DefaultVaultPath()},
-		Provider: ProviderConfig{CLI: "claude"},
+		Provider: ProviderConfig{CLI: "claude", Effort: "medium"},
 		Git:      GitConfig{Remote: "origin", Branch: "main"},
-		Reasoning: ReasoningConfig{
-			OpenCode: EffortConfig{Effort: "medium"},
-			Codex:    EffortConfig{Effort: "medium"},
-			Claude:   EffortConfig{Effort: "medium"},
-		},
 	}
 }
 
@@ -132,14 +115,14 @@ func Load() (*Config, error) {
 }
 
 func applyDefaults(cfg *Config) {
-	if cfg.Reasoning.Claude.Effort == "" {
-		cfg.Reasoning.Claude.Effort = "medium"
+	if cfg.Provider.Effort == "" {
+		cfg.Provider.Effort = "medium"
 	}
-	if cfg.Reasoning.Codex.Effort == "" {
-		cfg.Reasoning.Codex.Effort = "medium"
+	if cfg.Git.Remote == "" {
+		cfg.Git.Remote = "origin"
 	}
-	if cfg.Reasoning.OpenCode.Effort == "" {
-		cfg.Reasoning.OpenCode.Effort = "medium"
+	if cfg.Git.Branch == "" {
+		cfg.Git.Branch = "main"
 	}
 }
 

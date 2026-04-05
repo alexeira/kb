@@ -18,10 +18,10 @@ func TestNormalizeVaultPathEmptyUsesDefault(t *testing.T) {
 	}
 }
 
-func TestDefaultClaudeEffortIsMedium(t *testing.T) {
+func TestDefaultEffortIsMedium(t *testing.T) {
 	cfg := Default()
-	if cfg.Reasoning.Claude.Effort != "medium" {
-		t.Fatalf("expected default Claude effort medium, got %q", cfg.Reasoning.Claude.Effort)
+	if cfg.Provider.Effort != "medium" {
+		t.Fatalf("expected default effort medium, got %q", cfg.Provider.Effort)
 	}
 }
 
