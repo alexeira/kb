@@ -60,14 +60,21 @@ func (m Model) View() string {
 
 func (m Model) viewDashboard() string {
 	vaultPath := m.Config.Vault.Path
+	if strings.TrimSpace(vaultPath) == "" {
+		vaultPath = "Not configured"
+	}
 
 	var sb strings.Builder
 
-	// Vault stats
+	// Vault stats — fixed height, no conditional warnings here
 	sb.WriteString("  " + statLabelStyle.Render("Vault: ") + statValueStyle.Render(vaultPath) + "\n")
 	sb.WriteString("  " + statLabelStyle.Render("LLM:   ") + statValueStyle.Render(m.llmLine()) + "\n")
 	if m.Loading {
 		sb.WriteString("  " + mutedStyle.Render("Loading stats...") + "\n")
+		sb.WriteString("\n") // keep height stable while loading
+	} else if !m.vaultConfigured() {
+		sb.WriteString("  " + statLabelStyle.Render("Wiki:") + "  " + mutedStyle.Render("—") + "\n")
+		sb.WriteString("  " + statLabelStyle.Render("Git: ") + "  " + mutedStyle.Render("—") + "\n")
 	} else {
 		sb.WriteString(fmt.Sprintf("  %s  %s  |  %s pending\n",
 			statLabelStyle.Render("Wiki:"),
@@ -78,26 +85,39 @@ func (m Model) viewDashboard() string {
 			statLabelStyle.Render("Git:"),
 			statValueStyle.Render(fmt.Sprintf("%d uncommitted", m.UncommittedCount)),
 		))
-		if !m.gitSyncReady() {
-			sb.WriteString("  " + warningStyle.Render("Sync setup incomplete.") + " " +
-				mutedStyle.Render("Open Settings to configure remote/upstream.") + "\n")
-		}
 	}
 
 	sb.WriteString("\n")
 
-	// Action menu
+	// Action menu — blocked items are muted, no inline reason text
 	sb.WriteString("  " + subtitleStyle.Render("Actions:") + "\n")
 	for i, a := range dashboardActions {
+		blocked := m.dashboardActionBlockedReason(i) != ""
 		if i == m.Cursor {
-			sb.WriteString("  " + cursorStyle.Render("> ") + selectedItemStyle.Render(a.label) + "\n")
+			style := selectedItemStyle
+			if blocked {
+				style = mutedStyle.Copy().Bold(true)
+			}
+			sb.WriteString("  " + cursorStyle.Render("> ") + style.Render(a.label) + "\n")
 		} else {
-			sb.WriteString("    " + normalItemStyle.Render(a.label) + "\n")
+			style := normalItemStyle
+			if blocked {
+				style = mutedStyle
+			}
+			sb.WriteString("    " + style.Render(a.label) + "\n")
 		}
 	}
 
 	sb.WriteString("\n")
 	sb.WriteString(keyHintStyle.Render("  [↑↓/jk] navigate   [enter] select   [q] quit") + "\n")
+
+	// Status/warnings below navigation — never shift the menu above
+	if warning := m.dashboardWarning(); warning != "" {
+		sb.WriteString("\n  " + warningStyle.Render(warning) + "\n")
+	} else if !m.Loading && m.gitSyncWarningNeeded() {
+		sb.WriteString("\n  " + warningStyle.Render("Sync setup incomplete.") + " " +
+			mutedStyle.Render("Open Settings to configure remote/upstream.") + "\n")
+	}
 
 	return sb.String()
 }
@@ -197,10 +217,9 @@ func (m Model) viewSetupModel() string {
 	return sb.String()
 }
 
-
 func (m Model) viewReasoningConfig() string {
 	provider := m.selectedProviderKey()
-	model := m.Config.API.Model
+	model := m.Config.Provider.Model
 	options := reasoningOptionsFor(provider, model)
 
 	var sb strings.Builder
@@ -233,13 +252,8 @@ func (m Model) viewSettings() string {
 	var sb strings.Builder
 
 	providerSummary := "Not configured"
-	switch m.Config.Provider.Mode {
-	case "api":
-		providerSummary = fmt.Sprintf("Direct API (%s, hidden in TUI)", m.Config.API.Provider)
-	case "cli":
-		if m.Config.Provider.CLI != "" {
-			providerSummary = fmt.Sprintf("CLI (%s)", displayCLIName(m.Config.Provider.CLI))
-		}
+	if m.Config.Provider.CLI != "" {
+		providerSummary = fmt.Sprintf("CLI (%s)", displayCLIName(m.Config.Provider.CLI))
 	}
 
 	gitSummary := "Push target not configured"
@@ -350,6 +364,14 @@ func (m Model) gitSyncReady() bool {
 	return m.GitRepoDetected && m.GitRemoteReady && m.GitUpstreamReady
 }
 
+// gitSyncWarningNeeded returns true only when the vault has a git repo but
+// remote/upstream aren't configured yet — i.e. the user started the git path
+// but hasn't finished. A vault with no git repo at all is a valid opt-out state,
+// not a warning condition.
+func (m Model) gitSyncWarningNeeded() bool {
+	return m.vaultConfigured() && m.GitRepoDetected && !m.gitSyncReady()
+}
+
 func displayCLIName(name string) string {
 	switch name {
 	case "claude":
@@ -364,14 +386,7 @@ func displayCLIName(name string) string {
 }
 
 func displayProviderName(name string) string {
-	switch name {
-	case "anthropic":
-		return "Anthropic API"
-	case "openai":
-		return "OpenAI API"
-	default:
-		return displayCLIName(name)
-	}
+	return displayCLIName(name)
 }
 
 func displayCLIOptions(names []string) []string {
@@ -383,23 +398,25 @@ func displayCLIOptions(names []string) []string {
 }
 
 func currentModelSummary(cfg *config.Config) string {
-	if cfg.API.Model == "" {
+	if currentProviderKeyFromConfig(cfg) == "" {
+		return "Not configured"
+	}
+	if cfg.Provider.Model == "" {
 		return "Default"
 	}
-	if isCustomModel(cfg.API.Model, currentProviderKeyFromConfig(cfg)) {
-		return cfg.API.Model + " (Custom, unverified)"
+	if isCustomModel(cfg.Provider.Model, currentProviderKeyFromConfig(cfg)) {
+		return cfg.Provider.Model + " (Custom, unverified)"
 	}
-	return cfg.API.Model
+	return cfg.Provider.Model
 }
 
 func currentReasoningSummary(cfg *config.Config) string {
+	if currentProviderKeyFromConfig(cfg) == "" {
+		return "Not configured"
+	}
 	switch currentProviderKeyFromConfig(cfg) {
-	case "openai":
-		return cfg.Reasoning.OpenAI.Effort
-	case "anthropic":
-		return thinkingBudgetLabel(cfg.Reasoning.Anthropic.BudgetTokens)
 	case "claude":
-		if !llm.SupportsEffort("claude", cfg.API.Model) {
+		if !llm.SupportsEffort("claude", cfg.Provider.Model) {
 			return "Not available for current model"
 		}
 		return cfg.Reasoning.Claude.Effort
@@ -413,10 +430,11 @@ func currentReasoningSummary(cfg *config.Config) string {
 }
 
 func currentReasoningLabel(cfg *config.Config) string {
+	if currentProviderKeyFromConfig(cfg) == "" {
+		return "Reasoning"
+	}
 	switch currentProviderKeyFromConfig(cfg) {
-	case "anthropic":
-		return "Thinking"
-	case "openai", "claude", "codex":
+	case "claude", "codex":
 		return "Effort"
 	default:
 		return "Reasoning"
@@ -425,9 +443,7 @@ func currentReasoningLabel(cfg *config.Config) string {
 
 func reasoningTitleFor(provider string) string {
 	switch provider {
-	case "anthropic":
-		return "Choose a thinking budget"
-	case "claude", "openai", "codex":
+	case "claude", "codex":
 		return "Choose an effort level"
 	case "opencode":
 		return "Reasoning is managed by OpenCode"
@@ -508,19 +524,17 @@ func (m Model) viewCompiling() string {
 func (m Model) llmLine() string {
 	cfg := m.Config
 	provider := currentProviderKeyFromConfig(cfg)
+	if provider == "" {
+		return "Not configured"
+	}
 
 	var parts []string
 
-	switch cfg.Provider.Mode {
-	case "api":
-		parts = append(parts, displayProviderName(cfg.API.Provider))
-	default:
-		parts = append(parts, displayCLIName(provider))
-	}
+	parts = append(parts, displayProviderName(provider))
 
 	// Model display name
 	models := llm.ListAvailableModelsFallback(provider)
-	modelID := cfg.API.Model
+	modelID := cfg.Provider.Model
 	modelName := modelID
 	for _, mi := range models {
 		if mi.ID == modelID {
@@ -542,8 +556,6 @@ func (m Model) llmLine() string {
 		effort = cfg.Reasoning.Codex.Effort
 	case "opencode":
 		effort = cfg.Reasoning.OpenCode.Effort
-	case "openai":
-		effort = cfg.Reasoning.OpenAI.Effort
 	}
 	if effort != "" {
 		parts = append(parts, strings.Title(effort)+" Effort") //nolint:staticcheck

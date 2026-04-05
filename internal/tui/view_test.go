@@ -170,8 +170,8 @@ func TestViewSetupProviderScreen(t *testing.T) {
 	if !strings.Contains(view, "Claude Code") {
 		t.Error("expected 'Claude Code' in setup provider view")
 	}
-	if strings.Contains(view, "API Key") {
-		t.Error("did not expect API key option in setup provider view")
+	if strings.Contains(view, "Direct API") {
+		t.Error("did not expect direct API option in setup provider view")
 	}
 }
 
@@ -193,7 +193,6 @@ func TestViewSettingsScreen(t *testing.T) {
 	m := newTestModelWithSize()
 	m.Screen = ScreenSettings
 	m.Config.Vault.Path = "~/kb"
-	m.Config.Provider.Mode = "cli"
 	m.Config.Provider.CLI = "claude"
 	m.Config.Git.Remote = "origin"
 	m.Config.Git.Branch = "main"
@@ -222,9 +221,8 @@ func TestViewSetupProviderEmptyState(t *testing.T) {
 func TestViewSettingsScreenShowsClaudeEffortUnavailableForHaiku(t *testing.T) {
 	m := newTestModelWithSize()
 	m.Screen = ScreenSettings
-	m.Config.Provider.Mode = "cli"
 	m.Config.Provider.CLI = "claude"
-	m.Config.API.Model = "haiku"
+	m.Config.Provider.Model = "haiku"
 
 	view := m.View()
 	if !strings.Contains(view, "Not available for current model") {
@@ -236,7 +234,7 @@ func TestViewReasoningConfigShowsClaudeCapabilityGuidance(t *testing.T) {
 	m := newTestModelWithSize()
 	m.Screen = ScreenReasoningConfig
 	m.SelectedProvider = "claude"
-	m.Config.API.Model = "haiku"
+	m.Config.Provider.Model = "haiku"
 
 	view := m.View()
 	if !strings.Contains(view, "does not expose configurable effort") {
@@ -247,16 +245,14 @@ func TestViewReasoningConfigShowsClaudeCapabilityGuidance(t *testing.T) {
 func TestViewSettingsScreenShowsCustomModelWarning(t *testing.T) {
 	m := newTestModelWithSize()
 	m.Screen = ScreenSettings
-	m.Config.Provider.Mode = "cli"
 	m.Config.Provider.CLI = "claude"
-	m.Config.API.Model = "claude-sonnet-4-6-preview"
+	m.Config.Provider.Model = "claude-sonnet-4-6-preview"
 
 	view := m.View()
 	if !strings.Contains(view, "Custom, unverified") {
 		t.Error("expected custom model warning in settings view")
 	}
 }
-
 
 func TestViewDashboardShowsSyncSetupWarning(t *testing.T) {
 	m := newTestModelWithSize()
@@ -269,6 +265,29 @@ func TestViewDashboardShowsSyncSetupWarning(t *testing.T) {
 	view := m.View()
 	if !strings.Contains(view, "Sync setup incomplete") {
 		t.Error("expected sync setup warning on dashboard")
+	}
+}
+
+func TestViewDashboardShowsSetupWarningAndDisabledActionHints(t *testing.T) {
+	m := newTestModelWithSize()
+	m.Screen = ScreenDashboard
+	m.Config.Vault.Path = ""
+	m.Config.Provider.CLI = ""
+	m.Loading = false
+
+	view := m.View()
+	for _, want := range []string{
+		"No vault or LLM provider configured yet",
+		"Compile raw → wiki",
+	} {
+		if !strings.Contains(view, want) {
+			t.Errorf("expected dashboard view to contain %q", want)
+		}
+	}
+	// Blocked reason text must NOT appear inline next to each action —
+	// the global warning below the menu is the single source of that info.
+	if strings.Contains(view, "Configure a vault first.") {
+		t.Error("per-item blocked reason should not appear in dashboard view")
 	}
 }
 

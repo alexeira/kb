@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/spf13/cobra"
@@ -60,17 +61,20 @@ Run without arguments to open the interactive TUI dashboard.`,
 // ---- kb init ----
 
 func initCmd() *cobra.Command {
-	return &cobra.Command{
+	var initGit bool
+
+	cmd := &cobra.Command{
 		Use:   "init [path]",
 		Short: "Initialise a new kb vault",
-		Long:  "Creates raw/, wiki/, outputs/, assets/ directories, initialises git, and writes the first wiki/_index.md.",
+		Long:  "Creates raw/, wiki/, outputs/, assets/ directories, writes the first wiki/_index.md, and optionally initialises git.",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			path := config.DefaultVaultPath()
 			if len(args) > 0 {
 				path = args[0]
 			}
-			if err := vault.Scaffold(path); err != nil {
+			resolvedPath := vault.Resolve(path)
+			if err := vault.Scaffold(resolvedPath); err != nil {
 				return err
 			}
 			cfg, err := config.Load()
@@ -82,11 +86,40 @@ func initCmd() *cobra.Command {
 				return err
 			}
 
-			fmt.Printf("Vault initialised at %s\n", vault.Resolve(path))
+			fmt.Printf("Vault initialised at %s\n", resolvedPath)
 			fmt.Printf("Config updated: vault.path = %q\n", cfg.Vault.Path)
+
+			gitRoot := vault.DetectGitRoot(resolvedPath)
+			switch {
+			case gitRoot != "":
+				fmt.Printf("Using existing git repository at %s\n", gitRoot)
+				fmt.Printf("`kb sync` will manage: %s\n", strings.Join(vault.ManagedPaths(), ", "))
+			case initGit:
+				if err := vault.InitGit(resolvedPath); err != nil {
+					return fmt.Errorf("initialising git at %s: %w", resolvedPath, err)
+				}
+				fmt.Printf("Initialised git repository at %s\n", resolvedPath)
+				printGitNextSteps(resolvedPath, false)
+			default:
+				fmt.Println("No git repository detected for this vault.")
+				fmt.Println("`kb` will work locally, but `kb sync` will stay unavailable until git is set up.")
+				printGitNextSteps(resolvedPath, true)
+			}
 			return nil
 		},
 	}
+
+	cmd.Flags().BoolVar(&initGit, "git", false, "initialise a git repository in the vault when no parent repository exists")
+	return cmd
+}
+
+func printGitNextSteps(vaultPath string, includeInit bool) {
+	fmt.Println("Next steps if you want remote sync:")
+	if includeInit {
+		fmt.Printf("  git -C %s init\n", vaultPath)
+	}
+	fmt.Printf("  git -C %s remote add origin <your-repo-url>\n", vaultPath)
+	fmt.Printf("  git -C %s push -u origin main\n", vaultPath)
 }
 
 // ---- kb ingest ----
@@ -304,11 +337,7 @@ func configCmd() *cobra.Command {
 				fmt.Printf("Config file: %s\n\n", p)
 			}
 			fmt.Printf("[vault]\npath = %q\n\n", cfg.Vault.Path)
-			fmt.Printf("[provider]\nmode = %q\ncli  = %q\n\n", cfg.Provider.Mode, cfg.Provider.CLI)
-			if cfg.Provider.Mode == "api" {
-				fmt.Printf("[api]\nprovider = %q\nkey      = %q\nmodel    = %q\n\n",
-					cfg.API.Provider, cfg.API.Key, cfg.API.Model)
-			}
+			fmt.Printf("[provider]\ncli   = %q\nmodel = %q\n\n", cfg.Provider.CLI, cfg.Provider.Model)
 			fmt.Printf("[git]\nauto_sync = %v\nremote    = %q\nbranch    = %q\n",
 				cfg.Git.AutoSync, cfg.Git.Remote, cfg.Git.Branch)
 			return nil
@@ -338,8 +367,7 @@ func runTUI() error {
 	}
 
 	// If no provider is configured, enter the setup wizard.
-	if cfg.Provider.Mode == "" || (cfg.Provider.Mode == "cli" && cfg.Provider.CLI == "") {
-		cfg.Provider.Mode = "cli"
+	if cfg.Provider.CLI == "" {
 		clis := llm.DetectCLIs()
 		m := tui.NewModel(cfg)
 		m.Screen = tui.ScreenSetupProvider
@@ -357,43 +385,27 @@ func runTUI() error {
 
 // buildProvider constructs an LLM provider from config.
 func buildProvider(cfg *config.Config) (llm.Provider, error) {
-	switch cfg.Provider.Mode {
-	case "api":
-		key, err := config.Decrypt(cfg.API.Key)
-		if err != nil {
-			return nil, err
-		}
-		opts := llm.RuntimeOptions{}
-		switch cfg.API.Provider {
-		case "openai":
-			opts.ReasoningEffort = cfg.Reasoning.OpenAI.Effort
-		case "anthropic":
-			opts.ThinkingBudgetTokens = cfg.Reasoning.Anthropic.BudgetTokens
-		}
-		return llm.NewAPIProvider(cfg.API.Provider, key, cfg.API.Model, opts)
-	default:
-		binary := cfg.Provider.CLI
-		if binary == "" {
-			binary = "claude"
-		}
-		opts := llm.RuntimeOptions{}
-		switch binary {
-		case "claude":
-			opts.ReasoningEffort = cfg.Reasoning.Claude.Effort
-		case "codex":
-			opts.ReasoningEffort = cfg.Reasoning.Codex.Effort
-		case "opencode":
-			opts.ReasoningEffort = cfg.Reasoning.OpenCode.Effort
-		}
-		return llm.NewCLIProvider(binary, cfg.API.Model, opts)
+	binary := cfg.Provider.CLI
+	if binary == "" {
+		return nil, fmt.Errorf("no LLM provider configured\nRun `kb` to open setup or set [provider].cli in `kb config`")
 	}
+	opts := llm.RuntimeOptions{}
+	switch binary {
+	case "claude":
+		opts.ReasoningEffort = cfg.Reasoning.Claude.Effort
+	case "codex":
+		opts.ReasoningEffort = cfg.Reasoning.Codex.Effort
+	case "opencode":
+		opts.ReasoningEffort = cfg.Reasoning.OpenCode.Effort
+	}
+	return llm.NewCLIProvider(binary, cfg.Provider.Model, opts)
 }
 
 // ensureProvider opens the setup wizard if no provider is configured, then
 // re-loads config. Since the wizard saves config to disk, we reload after it
 // finishes. On headless (--no-tui) runs this is a no-op.
 func ensureProvider(cfg *config.Config) {
-	if cfg.Provider.Mode != "" {
+	if cfg.Provider.CLI != "" {
 		return
 	}
 	// Launch setup wizard in place of the command.

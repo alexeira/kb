@@ -92,6 +92,27 @@ func TestDashboardLintNavigation(t *testing.T) {
 	}
 }
 
+func TestDashboardBlockedActionWithoutVaultShowsWarning(t *testing.T) {
+	m := newTestModel()
+	m.Screen = ScreenDashboard
+	m.Loading = false
+	m.Config.Vault.Path = ""
+	m.Cursor = 2 // Lint wiki
+
+	result, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	next := result.(Model)
+
+	if next.Loading {
+		t.Error("did not expect loading when action is blocked")
+	}
+	if next.WarningMsg == "" {
+		t.Error("expected warning when selecting blocked action")
+	}
+	if next.Screen != ScreenDashboard {
+		t.Errorf("expected to remain on dashboard, got %d", next.Screen)
+	}
+}
+
 // TestCompileFinishedMsg verifies that a compileFinishedMsg stores stats and
 // stays on ScreenCompiling (user sees results before returning to dashboard),
 // and triggers an auto-sync in the background.

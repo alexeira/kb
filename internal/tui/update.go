@@ -202,6 +202,11 @@ func isEmptyCompileState(err error) bool {
 }
 
 func (m Model) executeDashboardAction(idx int) (tea.Model, tea.Cmd) {
+	if blockedReason := m.dashboardActionBlockedReason(idx); blockedReason != "" {
+		m.WarningMsg = blockedReason
+		return m, nil
+	}
+
 	switch idx {
 	case 0: // Compile
 		m.Screen = ScreenCompiling
@@ -322,7 +327,6 @@ func (m Model) handleSetupModelKeys(key string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-
 func (m Model) handleQueryKeys(key string) (tea.Model, tea.Cmd) {
 	switch key {
 	case "esc", "q":
@@ -360,7 +364,7 @@ func (m Model) handleSettingsKeys(key string) (tea.Model, tea.Cmd) {
 			m.ReturnCursor = 1
 			m.SelectedProvider = m.selectedProviderKey()
 			m.Screen = ScreenSetupModel
-			m.ModelIndex = currentModelIndex(m.Config.API.Model, m.SelectedProvider)
+			m.ModelIndex = currentModelIndex(m.Config.Provider.Model, m.SelectedProvider)
 			m.Cursor = m.ModelIndex
 			return m, nil
 		case 2:
@@ -393,7 +397,7 @@ func (m Model) handleSettingsKeys(key string) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) handleReasoningConfigKeys(key string) (tea.Model, tea.Cmd) {
-	options := reasoningOptionsFor(m.selectedProviderKey(), m.Config.API.Model)
+	options := reasoningOptionsFor(m.selectedProviderKey(), m.Config.Provider.Model)
 
 	switch key {
 	case "up", "k":
@@ -518,10 +522,6 @@ func currentModelIndex(current, provider string) int {
 
 func reasoningOptionsFor(provider, model string) []string {
 	switch provider {
-	case "anthropic":
-		return []string{"off", "low", "medium", "high"}
-	case "openai":
-		return []string{"low", "medium", "high", "xhigh"}
 	case "codex":
 		return []string{"low", "medium", "high"}
 	case "claude":
@@ -534,18 +534,14 @@ func reasoningOptionsFor(provider, model string) []string {
 func currentReasoningIndex(cfg *config.Config, provider string) int {
 	current := "medium"
 	switch provider {
-	case "openai":
-		current = cfg.Reasoning.OpenAI.Effort
 	case "codex":
 		current = cfg.Reasoning.Codex.Effort
 	case "opencode":
 		current = cfg.Reasoning.OpenCode.Effort
-	case "anthropic":
-		current = thinkingBudgetLabel(cfg.Reasoning.Anthropic.BudgetTokens)
 	case "claude":
 		current = cfg.Reasoning.Claude.Effort
 	}
-	options := reasoningOptionsFor(provider, cfg.API.Model)
+	options := reasoningOptionsFor(provider, cfg.Provider.Model)
 	if len(options) == 0 {
 		return 0
 	}
@@ -557,19 +553,6 @@ func currentReasoningIndex(cfg *config.Config, provider string) int {
 	return 0
 }
 
-func thinkingBudgetLabel(tokens int) string {
-	switch {
-	case tokens <= 0:
-		return "off"
-	case tokens <= 1024:
-		return "low"
-	case tokens <= 4096:
-		return "medium"
-	default:
-		return "high"
-	}
-}
-
 func (m Model) selectedProviderKey() string {
 	if m.SelectedProvider != "" {
 		return m.SelectedProvider
@@ -578,9 +561,6 @@ func (m Model) selectedProviderKey() string {
 }
 
 func currentProviderKeyFromConfig(cfg *config.Config) string {
-	if cfg.Provider.Mode == "api" {
-		return cfg.API.Provider
-	}
 	return cfg.Provider.CLI
 }
 

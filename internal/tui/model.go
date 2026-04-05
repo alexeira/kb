@@ -65,7 +65,7 @@ type Model struct {
 	LintScroll int
 
 	// Compile progress (channel-based streaming from wiki.Compile stages)
-	CompileSteps []string   // growing list of completed + current stage labels
+	CompileSteps []string    // growing list of completed + current stage labels
 	ProgressCh   chan string // nil when not compiling
 
 	// Compile result stats (populated when compile finishes)
@@ -118,6 +118,51 @@ func (m Model) selectedEffort(models []llm.ModelInfo) string {
 		return ""
 	}
 	return model.EffortOptions[m.EffortIndex]
+}
+
+func (m Model) vaultConfigured() bool {
+	return m.Config != nil && m.Config.Vault.Path != ""
+}
+
+func (m Model) providerConfigured() bool {
+	return m.Config != nil && m.Config.Provider.CLI != ""
+}
+
+func (m Model) dashboardWarning() string {
+	switch {
+	case !m.vaultConfigured() && !m.providerConfigured():
+		return "No vault or LLM provider configured yet. Open Settings to finish setup."
+	case !m.vaultConfigured():
+		return "No vault configured yet. Open Settings or run `kb init <path>`."
+	case !m.providerConfigured():
+		return "No LLM provider configured yet. Open Settings to choose a CLI."
+	default:
+		return ""
+	}
+}
+
+func (m Model) dashboardActionBlockedReason(idx int) string {
+	switch idx {
+	case 0, 1:
+		if !m.vaultConfigured() {
+			return "Configure a vault first."
+		}
+		if !m.providerConfigured() {
+			return "Configure an LLM provider first."
+		}
+	case 2, 4:
+		if !m.vaultConfigured() {
+			return "Configure a vault first."
+		}
+	case 3: // Sync (git push)
+		if !m.vaultConfigured() {
+			return "Configure a vault first."
+		}
+		if !m.gitSyncReady() {
+			return "Set up git remote first."
+		}
+	}
+	return ""
 }
 
 // GetScreenTitle returns the title bar text for a given screen.

@@ -81,7 +81,7 @@ func compileCmd(cfg *config.Config, progressCh chan<- string) tea.Cmd {
 			return errMsg{err}
 		}
 		vaultPath := vault.Resolve(cfg.Vault.Path)
-		result, err := wiki.Compile(vaultPath, provider, cfg.API.Model, func(s string) {
+		result, err := wiki.Compile(vaultPath, provider, cfg.Provider.Model, func(s string) {
 			progressCh <- s
 		})
 		if err != nil {
@@ -148,9 +148,8 @@ func openObsidianCmd(cfg *config.Config) tea.Cmd {
 // saveProviderCmd persists the selected CLI provider, model, and effort to config.
 func saveProviderCmd(cfg *config.Config, providerName, model, effort string, screen Screen, cursor int) tea.Cmd {
 	return func() tea.Msg {
-		cfg.Provider.Mode = "cli"
 		cfg.Provider.CLI = providerName
-		cfg.API.Model = model
+		cfg.Provider.Model = model
 		if effort != "" {
 			switch providerName {
 			case "claude":
@@ -170,7 +169,7 @@ func saveProviderCmd(cfg *config.Config, providerName, model, effort string, scr
 
 func saveModelCmd(cfg *config.Config, model, effort, provider string, screen Screen, cursor int) tea.Cmd {
 	return func() tea.Msg {
-		cfg.API.Model = model
+		cfg.Provider.Model = model
 		if effort != "" {
 			switch provider {
 			case "claude":
@@ -191,14 +190,10 @@ func saveModelCmd(cfg *config.Config, model, effort, provider string, screen Scr
 func saveReasoningCmd(cfg *config.Config, provider, value string, screen Screen, cursor int) tea.Cmd {
 	return func() tea.Msg {
 		switch provider {
-		case "openai":
-			cfg.Reasoning.OpenAI.Effort = value
 		case "codex":
 			cfg.Reasoning.Codex.Effort = value
 		case "opencode":
 			cfg.Reasoning.OpenCode.Effort = value
-		case "anthropic":
-			cfg.Reasoning.Anthropic.BudgetTokens = parseThinkingBudget(value)
 		case "claude":
 			cfg.Reasoning.Claude.Effort = value
 		}
@@ -233,36 +228,20 @@ func spinnerTickCmd() tea.Cmd {
 
 // buildProvider constructs the LLM provider from config (shared between commands).
 func buildProvider(cfg *config.Config) (llm.Provider, error) {
-	switch cfg.Provider.Mode {
-	case "api":
-		key, err := config.Decrypt(cfg.API.Key)
-		if err != nil {
-			return nil, err
-		}
-		opts := llm.RuntimeOptions{}
-		switch cfg.API.Provider {
-		case "openai":
-			opts.ReasoningEffort = cfg.Reasoning.OpenAI.Effort
-		case "anthropic":
-			opts.ThinkingBudgetTokens = cfg.Reasoning.Anthropic.BudgetTokens
-		}
-		return llm.NewAPIProvider(cfg.API.Provider, key, cfg.API.Model, opts)
-	default:
-		binary := cfg.Provider.CLI
-		if binary == "" {
-			binary = "claude"
-		}
-		opts := llm.RuntimeOptions{}
-		switch binary {
-		case "claude":
-			opts.ReasoningEffort = cfg.Reasoning.Claude.Effort
-		case "codex":
-			opts.ReasoningEffort = cfg.Reasoning.Codex.Effort
-		case "opencode":
-			opts.ReasoningEffort = cfg.Reasoning.OpenCode.Effort
-		}
-		return llm.NewCLIProvider(binary, cfg.API.Model, opts)
+	binary := cfg.Provider.CLI
+	if binary == "" {
+		return nil, fmt.Errorf("no LLM provider configured")
 	}
+	opts := llm.RuntimeOptions{}
+	switch binary {
+	case "claude":
+		opts.ReasoningEffort = cfg.Reasoning.Claude.Effort
+	case "codex":
+		opts.ReasoningEffort = cfg.Reasoning.Codex.Effort
+	case "opencode":
+		opts.ReasoningEffort = cfg.Reasoning.OpenCode.Effort
+	}
+	return llm.NewCLIProvider(binary, cfg.Provider.Model, opts)
 }
 
 // formatDuration formats a time.Duration as a short human string (e.g. "1m23s", "42s").
@@ -274,19 +253,4 @@ func formatDuration(d time.Duration) string {
 		return fmt.Sprintf("%dm%ds", m, s)
 	}
 	return fmt.Sprintf("%ds", s)
-}
-
-func parseThinkingBudget(value string) int {
-	switch value {
-	case "off":
-		return 0
-	case "low":
-		return 1024
-	case "medium":
-		return 4096
-	case "high":
-		return 8192
-	default:
-		return 2048
-	}
 }
