@@ -1,0 +1,87 @@
+# kb
+
+A CLI + MCP server that compiles raw notes into an organized personal wiki using an LLM, and exposes that wiki to AI coding assistants like Claude Code and OpenCode.
+
+Notes live as plain Markdown in an Obsidian vault. `kb` reads unprocessed files, runs them through an LLM, and writes structured wiki articles back to disk. No database — the wiki is the database.
+
+## Requirements
+
+- Go 1.24+
+- [Obsidian](https://obsidian.md) — kb opens notes directly in the app via the `obsidian://` URI scheme
+- One of: [Claude Code](https://claude.ai/code), [OpenCode](https://opencode.ai), or [Codex CLI](https://github.com/openai/codex)
+- Optional: `fd`, `rg`, `bat` (fallback to stdlib if missing)
+
+## Install
+
+```bash
+go install github.com/alexeira/kb@latest
+```
+
+Or build from source:
+
+```bash
+git clone https://github.com/alexeira/kb
+cd kb
+go build -o kb ./cmd/kb
+```
+
+## Usage
+
+```bash
+kb                  # open TUI dashboard
+kb init <path>      # initialize a vault at the given path
+kb config           # configure provider, model, and vault
+kb compile          # compile raw notes into wiki articles
+kb query "..."      # ask a question against the wiki
+kb lint             # check for broken links and orphan articles
+kb ingest <file>    # add a file or URL to raw/
+kb sync             # git commit and push wiki changes
+```
+
+## Recommended workflow
+
+The best way to feed `kb` is [Obsidian Web Clipper](https://obsidian.md/clipper) — the official browser extension that saves any web page directly into your vault as a Markdown note with clean frontmatter (title, source, author, description, tags).
+
+1. Install Web Clipper and configure it to save clippings to your vault's `Clippings/` folder
+2. Clip articles, docs, or anything worth keeping while browsing
+3. Run `kb compile` — the LLM processes all unread clippings and writes wiki articles to `wiki/`
+4. Source files are tagged `processed` so they are never recompiled
+5. `wiki/_index.md` is maintained automatically as a taxonomy of all articles
+
+You can also drop files manually into `raw/`, or use `kb ingest <url>` to fetch a page from the terminal.
+
+## MCP server
+
+`kb` runs as an MCP server on stdio, exposing 6 tools to AI assistants:
+
+| Tool | Description |
+|------|-------------|
+| `kb_compile` | Compile unprocessed notes |
+| `kb_query` | Answer questions from the wiki |
+| `kb_lint` | Check for structural issues |
+| `kb_sync` | Commit and push changes |
+| `kb_ingest` | Add a file or URL |
+| `kb_status` | Vault stats |
+
+### Claude Code
+
+Add to `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "kb": {
+      "command": "kb",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+### OpenCode
+
+See `plugins/opencode/` for the OpenCode plugin configuration.
+
+## License
+
+MIT
