@@ -10,7 +10,6 @@ import (
 )
 
 // CLIProvider delegates LLM calls to a local CLI binary (claude, opencode, codex).
-// It is the default when provider.mode = "cli" in config.
 type CLIProvider struct {
 	// Binary is the name or path of the CLI binary to invoke.
 	Binary string
@@ -124,8 +123,8 @@ type claudeJSONOutput struct {
 
 // codexJSONLine is one JSONL event from `codex exec --json`.
 type codexJSONLine struct {
-	Type  string `json:"type"`
-	Item  *struct {
+	Type string `json:"type"`
+	Item *struct {
 		Type string `json:"type"`
 		Text string `json:"text"`
 	} `json:"item,omitempty"`
@@ -140,7 +139,7 @@ type codexJSONLine struct {
 type opencodeJSONLine struct {
 	Type string `json:"type"`
 	Part *struct {
-		Text   string `json:"text,omitempty"`
+		Text   string  `json:"text,omitempty"`
 		Cost   float64 `json:"cost,omitempty"`
 		Tokens *struct {
 			Input  int `json:"input"`

@@ -13,7 +13,6 @@ import (
 type Config struct {
 	Vault     VaultConfig     `toml:"vault"`
 	Provider  ProviderConfig  `toml:"provider"`
-	API       APIConfig       `toml:"api"`
 	Git       GitConfig       `toml:"git"`
 	Reasoning ReasoningConfig `toml:"reasoning"`
 }
@@ -25,16 +24,8 @@ type VaultConfig struct {
 
 // ProviderConfig selects the LLM backend.
 type ProviderConfig struct {
-	Mode string `toml:"mode"` // "cli" | "api"
-	CLI  string `toml:"cli"`  // "claude" | "opencode" | "codex"
-}
-
-// APIConfig holds credentials for direct API access.
-// Key is stored encrypted with the "enc:" prefix (see crypto.go).
-type APIConfig struct {
-	Provider string `toml:"provider"` // "anthropic" | "openai"
-	Key      string `toml:"key"`      // "enc:<base64>" or empty
-	Model    string `toml:"model"`    // e.g. "claude-haiku-4-5-20251001"
+	CLI   string `toml:"cli"`   // "claude" | "opencode" | "codex"
+	Model string `toml:"model"` // e.g. "sonnet" | "gpt-5.4"
 }
 
 // GitConfig controls automatic git operations.
@@ -46,35 +37,32 @@ type GitConfig struct {
 
 // ReasoningConfig stores provider-specific reasoning controls.
 type ReasoningConfig struct {
-	OpenAI    EffortConfig         `toml:"openai"`
-	OpenCode  EffortConfig         `toml:"opencode"`
-	Codex     EffortConfig         `toml:"codex"`
-	Anthropic ThinkingBudgetConfig `toml:"anthropic"`
-	Claude    EffortConfig         `toml:"claude"`
+	OpenCode EffortConfig `toml:"opencode"`
+	Codex    EffortConfig `toml:"codex"`
+	Claude   EffortConfig `toml:"claude"`
 }
 
 type EffortConfig struct {
 	Effort string `toml:"effort"`
 }
 
-type ThinkingBudgetConfig struct {
-	BudgetTokens int `toml:"budget_tokens"`
-}
-
 // Default returns a Config with safe out-of-the-box values.
 func Default() *Config {
 	return &Config{
 		Vault:    VaultConfig{Path: DefaultVaultPath()},
-		Provider: ProviderConfig{Mode: "cli", CLI: "claude"},
+		Provider: ProviderConfig{CLI: "claude"},
 		Git:      GitConfig{Remote: "origin", Branch: "main"},
 		Reasoning: ReasoningConfig{
-			OpenAI:    EffortConfig{Effort: "medium"},
-			OpenCode:  EffortConfig{Effort: "medium"},
-			Codex:     EffortConfig{Effort: "medium"},
-			Anthropic: ThinkingBudgetConfig{BudgetTokens: 2048},
-			Claude:    EffortConfig{Effort: "medium"},
+			OpenCode: EffortConfig{Effort: "medium"},
+			Codex:    EffortConfig{Effort: "medium"},
+			Claude:   EffortConfig{Effort: "medium"},
 		},
 	}
+}
+
+// Empty returns an unconfigured Config.
+func Empty() *Config {
+	return &Config{}
 }
 
 // DefaultVaultPath returns the suggested first vault location for kb.
@@ -125,23 +113,34 @@ func Path() (string, error) {
 	return filepath.Join(home, ".config", "kb", "config.toml"), nil
 }
 
-// Load reads the config file. Returns Default() if the file does not exist.
+// Load reads the config file. Returns an empty config if the file does not exist.
 func Load() (*Config, error) {
 	p, err := Path()
 	if err != nil {
 		return nil, err
 	}
-	cfg := Default()
+	cfg := Empty()
 	if _, err := os.Stat(p); os.IsNotExist(err) {
+		applyDefaults(cfg)
 		return cfg, nil
 	}
 	if _, err := toml.DecodeFile(p, cfg); err != nil {
 		return nil, fmt.Errorf("parsing %s: %w\nRun `kb config` to repair the file", p, err)
 	}
+	applyDefaults(cfg)
+	return cfg, nil
+}
+
+func applyDefaults(cfg *Config) {
 	if cfg.Reasoning.Claude.Effort == "" {
 		cfg.Reasoning.Claude.Effort = "medium"
 	}
-	return cfg, nil
+	if cfg.Reasoning.Codex.Effort == "" {
+		cfg.Reasoning.Codex.Effort = "medium"
+	}
+	if cfg.Reasoning.OpenCode.Effort == "" {
+		cfg.Reasoning.OpenCode.Effort = "medium"
+	}
 }
 
 // Save writes cfg to disk, creating the directory if needed.

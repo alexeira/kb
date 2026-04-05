@@ -49,38 +49,18 @@ func Serve() error {
 
 // buildProvider constructs the LLM provider from the current config.
 func buildProvider(cfg *config.Config) (llm.Provider, error) {
-	switch cfg.Provider.Mode {
-	case "cli":
-		binary := cfg.Provider.CLI
-		if binary == "" {
-			binary = "claude"
-		}
-		opts := llm.RuntimeOptions{}
-		switch binary {
-		case "claude":
-			opts.ReasoningEffort = cfg.Reasoning.Claude.Effort
-		case "codex":
-			opts.ReasoningEffort = cfg.Reasoning.Codex.Effort
-		case "opencode":
-			opts.ReasoningEffort = cfg.Reasoning.OpenCode.Effort
-		}
-		return llm.NewCLIProvider(binary, cfg.API.Model, opts)
-
-	case "api":
-		key, err := config.Decrypt(cfg.API.Key)
-		if err != nil {
-			return nil, err
-		}
-		opts := llm.RuntimeOptions{}
-		switch cfg.API.Provider {
-		case "openai":
-			opts.ReasoningEffort = cfg.Reasoning.OpenAI.Effort
-		case "anthropic":
-			opts.ThinkingBudgetTokens = cfg.Reasoning.Anthropic.BudgetTokens
-		}
-		return llm.NewAPIProvider(cfg.API.Provider, key, cfg.API.Model, opts)
-
-	default:
-		return nil, fmt.Errorf("unknown provider mode %q: must be \"cli\" or \"api\"", cfg.Provider.Mode)
+	binary := cfg.Provider.CLI
+	if binary == "" {
+		return nil, fmt.Errorf("no LLM provider configured")
 	}
+	opts := llm.RuntimeOptions{}
+	switch binary {
+	case "claude":
+		opts.ReasoningEffort = cfg.Reasoning.Claude.Effort
+	case "codex":
+		opts.ReasoningEffort = cfg.Reasoning.Codex.Effort
+	case "opencode":
+		opts.ReasoningEffort = cfg.Reasoning.OpenCode.Effort
+	}
+	return llm.NewCLIProvider(binary, cfg.Provider.Model, opts)
 }

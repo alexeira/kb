@@ -8,12 +8,12 @@ import (
 
 // ModelInfo holds rich metadata about an LLM model.
 type ModelInfo struct {
-	ID               string   // "claude-sonnet-4-6", "gpt-5.4", "big-pickle"
-	Name             string   // "Sonnet 4.6", "GPT-5.4"
-	Description      string   // "Best for everyday tasks", "Latest frontier..."
-	MaxContext       int      // 200000, 1050000, etc
-	SupportsEffort   bool
-	EffortOptions    []string // ["low", "medium", "high", "xhigh"]
+	ID                string // "claude-sonnet-4-6", "gpt-5.4", "big-pickle"
+	Name              string // "Sonnet 4.6", "GPT-5.4"
+	Description       string // "Best for everyday tasks", "Latest frontier..."
+	MaxContext        int    // 200000, 1050000, etc
+	SupportsEffort    bool
+	EffortOptions     []string // ["low", "medium", "high", "xhigh"]
 	SupportsMaxEffort bool
 }
 
@@ -39,8 +39,6 @@ func ListAvailableModels(provider string) []ModelInfo {
 		return getClaudeCodeModels()
 	case "codex":
 		return getCodexModels()
-	case "anthropic":
-		return getClaudeCodeModels()
 	default:
 		return []ModelInfo{{ID: "default", Name: "Default"}}
 	}
@@ -52,7 +50,7 @@ func ListAvailableModelsFallback(provider string) []ModelInfo {
 	switch strings.ToLower(provider) {
 	case "opencode":
 		return openCodeFallbackModels()
-	case "claude", "anthropic":
+	case "claude":
 		return getClaudeCodeModels()
 	case "codex":
 		return getCodexModels()
