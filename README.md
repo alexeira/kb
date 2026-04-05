@@ -32,13 +32,14 @@ go build -o kb ./cmd/kb
 ```bash
 kb                       # open TUI dashboard
 kb init <path>           # initialize a vault at the given path
-kb config                # configure provider, model, and vault
 kb compile               # compile raw notes into wiki articles
 kb query "..."           # ask a question against the wiki (streams output)
 kb query "..." --out md  # stream answer and auto-save to outputs/<slug>.md
 kb lint                  # check for broken links and orphan articles
-kb ingest <file>         # add a file or URL to raw/
-kb sync                  # git commit and push wiki changes
+kb sync                  # git commit and push vault changes
+kb open                  # open the vault in Obsidian
+kb config                # show or edit ~/.config/kb/config.toml
+kb serve                 # start the MCP server on stdio
 ```
 
 `kb init` does not require Git. If the chosen vault lives inside an existing repository, `kb` reuses that repository for `kb sync`. If not, you can keep the vault local-only or opt into Git with `kb init --git <path>`.

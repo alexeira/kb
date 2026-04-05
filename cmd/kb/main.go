@@ -42,6 +42,7 @@ Run without arguments to open the interactive TUI dashboard.`,
 	}
 
 	root.PersistentFlags().Bool("no-tui", false, "disable TUI; print output to stdout for scripting")
+	root.CompletionOptions.DisableDefaultCmd = true
 
 	root.AddCommand(
 		initCmd(),
