@@ -181,8 +181,6 @@ func (m Model) handleKeyPress(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 // Index must stay in sync with the switch in executeDashboardAction.
 var dashboardActions = []struct{ label string }{
 	{"Compile raw → wiki"},
-	{"Query wiki"},
-	{"Lint wiki"},
 	{"Sync (git push)"},
 	{"Open in Obsidian"},
 	{"Settings"},
@@ -236,19 +234,13 @@ func (m Model) executeDashboardAction(idx int) (tea.Model, tea.Cmd) {
 		progressCh := make(chan string, 8)
 		m.ProgressCh = progressCh
 		return m, tea.Batch(compileCmd(m.Config, progressCh), listenCompileProgressCmd(progressCh), spinnerTickCmd())
-	case 1: // Query
-		m.Screen = ScreenQuery
-		return m, nil
-	case 2: // Lint
-		m.Loading = true
-		return m, tea.Batch(lintCmd(m.Config), spinnerTickCmd())
-	case 3: // Sync
+	case 1: // Sync
 		m.Screen = ScreenSyncing
 		m.Loading = true
 		return m, tea.Batch(syncCmd(m.Config), spinnerTickCmd())
-	case 4: // Open in Obsidian
+	case 2: // Open in Obsidian
 		return m, openObsidianCmd(m.Config)
-	case 5: // Settings
+	case 3: // Settings
 		m.PrevScreen = ScreenDashboard
 		m.PrevCursor = m.Cursor
 		m.Screen = ScreenSettings

@@ -45,7 +45,6 @@ Run without arguments to open the interactive TUI dashboard.`,
 
 	root.AddCommand(
 		initCmd(),
-		ingestCmd(),
 		compileCmd(),
 		queryCmd(),
 		lintCmd(),
@@ -120,33 +119,6 @@ func printGitNextSteps(vaultPath string, includeInit bool) {
 	}
 	fmt.Printf("  git -C %s remote add origin <your-repo-url>\n", vaultPath)
 	fmt.Printf("  git -C %s push -u origin main\n", vaultPath)
-}
-
-// ---- kb ingest ----
-
-func ingestCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "ingest <file|url>",
-		Short: "Add a file or URL to raw/",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := config.Load()
-			if err != nil {
-				return err
-			}
-			vaultPath := vault.Resolve(cfg.Vault.Path)
-			dest, images, err := wiki.Ingest(vaultPath, args[0])
-			if err != nil {
-				return err
-			}
-			fmt.Printf("Ingested: %s", dest)
-			if images > 0 {
-				fmt.Printf(" (%d images downloaded)", images)
-			}
-			fmt.Println()
-			return nil
-		},
-	}
 }
 
 // ---- kb compile ----

@@ -77,27 +77,12 @@ func TestDashboardCursorBounds(t *testing.T) {
 	}
 }
 
-// TestDashboardLintNavigation verifies navigating to lint (index 2) and pressing enter.
-func TestDashboardLintNavigation(t *testing.T) {
-	m := newTestModel()
-	m.Screen = ScreenDashboard
-	m.Loading = false
-	m.Cursor = 2 // "Lint wiki"
-
-	result, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	next := result.(Model)
-
-	if !next.Loading {
-		t.Error("expected Loading=true after selecting lint")
-	}
-}
-
 func TestDashboardBlockedActionWithoutVaultShowsWarning(t *testing.T) {
 	m := newTestModel()
 	m.Screen = ScreenDashboard
 	m.Loading = false
 	m.Config.Vault.Path = ""
-	m.Cursor = 2 // Lint wiki
+	m.Cursor = 2 // Open in Obsidian
 
 	result, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	next := result.(Model)
@@ -311,7 +296,7 @@ func TestSetupProviderWithoutDetectedCLIShowsWarning(t *testing.T) {
 func TestDashboardSettingsNavigation(t *testing.T) {
 	m := newTestModel()
 	m.Screen = ScreenDashboard
-	m.Cursor = 5
+	m.Cursor = 3
 
 	result, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	next := result.(Model)
@@ -328,7 +313,7 @@ func TestSettingsBackRestoresDashboardCursor(t *testing.T) {
 	m := newTestModel()
 	m.Screen = ScreenSettings
 	m.PrevScreen = ScreenDashboard
-	m.PrevCursor = 5
+	m.PrevCursor = 3
 	m.Cursor = 0
 
 	result, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")})
@@ -337,8 +322,8 @@ func TestSettingsBackRestoresDashboardCursor(t *testing.T) {
 	if next.Screen != ScreenDashboard {
 		t.Fatalf("expected ScreenDashboard, got %d", next.Screen)
 	}
-	if next.Cursor != 5 {
-		t.Fatalf("expected dashboard cursor restored to 5, got %d", next.Cursor)
+	if next.Cursor != 3 {
+		t.Fatalf("expected dashboard cursor restored to 3, got %d", next.Cursor)
 	}
 }
 

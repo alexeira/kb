@@ -143,23 +143,23 @@ func (m Model) dashboardWarning() string {
 
 func (m Model) dashboardActionBlockedReason(idx int) string {
 	switch idx {
-	case 0, 1:
+	case 0: // Compile
 		if !m.vaultConfigured() {
 			return "Configure a vault first."
 		}
 		if !m.providerConfigured() {
 			return "Configure an LLM provider first."
 		}
-	case 2, 4:
-		if !m.vaultConfigured() {
-			return "Configure a vault first."
-		}
-	case 3: // Sync (git push)
+	case 1: // Sync (git push)
 		if !m.vaultConfigured() {
 			return "Configure a vault first."
 		}
 		if !m.gitSyncReady() {
 			return "Set up git remote first."
+		}
+	case 2: // Open in Obsidian
+		if !m.vaultConfigured() {
+			return "Configure a vault first."
 		}
 	}
 	return ""

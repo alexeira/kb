@@ -23,7 +23,7 @@ func TestViewDashboardContainsActions(t *testing.T) {
 	m.Screen = ScreenDashboard
 
 	view := m.View()
-	for _, label := range []string{"Compile", "Query", "Lint", "Sync", "Obsidian"} {
+	for _, label := range []string{"Compile", "Sync", "Obsidian", "Settings"} {
 		if !strings.Contains(view, label) {
 			t.Errorf("expected dashboard view to contain %q", label)
 		}
