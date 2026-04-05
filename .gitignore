@@ -1,0 +1,15 @@
+# Build output
+/kb
+/kb-*
+
+# IDE / tooling
+.agents/
+.claude/
+.vscode/
+.idea/
+
+# Misc
+skills-lock.json
+CLAUDE.md
+*.log
+
