@@ -15,8 +15,12 @@ import (
 func (m Model) View() string {
 	var sb strings.Builder
 
-	// Title bar
-	sb.WriteString(titleStyle.Render(m.GetScreenTitle()))
+	// Title bar — koala mascot left, title + optional stats right
+	var headerExtra string
+	if m.Screen == ScreenDashboard {
+		headerExtra = m.dashboardStatsBlock()
+	}
+	sb.WriteString(renderHeader(m.GetScreenTitle(), headerExtra))
 	sb.WriteString("\n")
 
 	// Error / info banners — skipped for dashboard (it renders them at the bottom).
@@ -60,38 +64,41 @@ func (m Model) View() string {
 
 // ---- Screen renderers ----
 
-func (m Model) viewDashboard() string {
+// dashboardStatsBlock returns the Vault/LLM/Wiki/Git stat lines for the header.
+func (m Model) dashboardStatsBlock() string {
 	vaultPath := m.Config.Vault.Path
 	if strings.TrimSpace(vaultPath) == "" {
 		vaultPath = "Not configured"
 	}
 
 	var sb strings.Builder
-
-	// Vault stats — fixed height, no conditional warnings here
-	sb.WriteString("  " + statLabelStyle.Render("Vault: ") + statValueStyle.Render(vaultPath) + "\n")
-	sb.WriteString("  " + statLabelStyle.Render("LLM:   ") + statValueStyle.Render(m.llmLine()) + "\n")
+	sb.WriteString(statLabelStyle.Render("Vault: ") + statValueStyle.Render(vaultPath) + "\n")
+	sb.WriteString(statLabelStyle.Render("LLM:   ") + statValueStyle.Render(m.llmLine()) + "\n")
 	if m.Loading {
-		sb.WriteString("  " + mutedStyle.Render("Loading stats...") + "\n")
-		sb.WriteString("\n") // keep height stable while loading
+		sb.WriteString(mutedStyle.Render("Loading stats...") + "\n")
+		sb.WriteString("\n")
 	} else if !m.vaultConfigured() {
-		sb.WriteString("  " + statLabelStyle.Render("Wiki:") + "  " + mutedStyle.Render("—") + "\n")
-		sb.WriteString("  " + statLabelStyle.Render("Git: ") + "  " + mutedStyle.Render("—") + "\n")
+		sb.WriteString(statLabelStyle.Render("Wiki:") + "  " + mutedStyle.Render("—") + "\n")
+		sb.WriteString(statLabelStyle.Render("Git: ") + "  " + mutedStyle.Render("—"))
 	} else {
-		sb.WriteString(fmt.Sprintf("  %s  %s  |  %s pending\n",
+		sb.WriteString(fmt.Sprintf("%s  %s  |  %s pending\n",
 			statLabelStyle.Render("Wiki:"),
 			statValueStyle.Render(fmt.Sprintf("%d notes", m.WikiCount)),
 			statValueStyle.Render(fmt.Sprintf("%d", m.RawUnprocessed)),
 		))
-		sb.WriteString(fmt.Sprintf("  %s  %s\n",
+		sb.WriteString(fmt.Sprintf("%s  %s",
 			statLabelStyle.Render("Git:"),
 			statValueStyle.Render(fmt.Sprintf("%d uncommitted", m.UncommittedCount)),
 		))
 	}
+	return sb.String()
+}
 
-	sb.WriteString("\n")
+func (m Model) viewDashboard() string {
+	var sb strings.Builder
 
 	// Action menu — blocked items are muted, no inline reason text
+	sb.WriteString("\n")
 	sb.WriteString("  " + subtitleStyle.Render("Actions:") + "\n")
 	for i, a := range dashboardActions {
 		blocked := m.dashboardActionBlockedReason(i) != ""
