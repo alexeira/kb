@@ -2,6 +2,7 @@ package wiki
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,7 +21,11 @@ type QueryResult struct {
 // Query answers a question against the wiki using the index to locate relevant
 // articles, then calls the provider with those articles as context.
 // It is called by both `kb query` (CLI) and the kb_query MCP tool.
-func Query(vaultPath, question string, outputFormat string, outFile string, provider llm.Provider, model string) (QueryResult, error) {
+//
+// When w is non-nil, the LLM response is streamed to w as it arrives.
+// When outputFormat is "md" or "marp" and outFile is empty, the result is
+// automatically saved to outputs/<slug>.<ext> inside the vault.
+func Query(vaultPath, question string, outputFormat string, outFile string, provider llm.Provider, model string, w io.Writer) (QueryResult, error) {
 	if question == "" {
 		return QueryResult{}, fmt.Errorf("question cannot be empty")
 	}
@@ -37,14 +42,18 @@ func Query(vaultPath, question string, outputFormat string, outFile string, prov
 		relevant = allWikiFiles(vaultPath)
 	}
 
-	prompt := buildQueryPrompt(question, index, outputFormat)
+	prompt := buildQueryPrompt(vaultPath, question, index, outputFormat)
+
+	// Auto-derive output path when a structured format is requested.
+	if outFile == "" && outputFormat != "" && outputFormat != "text" {
+		outFile = outputsPath(vaultPath, question, outputFormat)
+	}
 
 	opts := llm.RunOptions{
-		Model: model,
-		Files: relevant,
-	}
-	if outFile != "" {
-		opts.OutFile = outFile
+		Model:   model,
+		Files:   relevant,
+		OutFile: outFile,
+		Writer:  w,
 	}
 
 	resp, err := provider.Run(prompt, opts)
@@ -57,6 +66,38 @@ func Query(vaultPath, question string, outputFormat string, outFile string, prov
 		Sources:    relevant,
 		OutputFile: outFile,
 	}, nil
+}
+
+// outputsPath returns the auto-generated path for a query result inside outputs/.
+func outputsPath(vaultPath, question, format string) string {
+	ext := ".md"
+	if format == "marp" {
+		ext = ".marp.md"
+	}
+	slug := questionSlug(question)
+	dir := filepath.Join(vaultPath, "outputs")
+	os.MkdirAll(dir, 0755) //nolint:errcheck
+	return filepath.Join(dir, slug+ext)
+}
+
+// questionSlug converts a question into a filename-safe slug (max 48 chars).
+func questionSlug(q string) string {
+	q = strings.ToLower(q)
+	var b strings.Builder
+	for _, r := range q {
+		switch {
+		case r >= 'a' && r <= 'z' || r >= '0' && r <= '9':
+			b.WriteRune(r)
+		case r == ' ' || r == '-':
+			if b.Len() > 0 {
+				b.WriteByte('-')
+			}
+		}
+		if b.Len() >= 48 {
+			break
+		}
+	}
+	return strings.TrimRight(b.String(), "-")
 }
 
 // findRelevantFiles searches wiki/ for files mentioning terms from question using rg.
@@ -121,28 +162,21 @@ func allWikiFiles(vaultPath string) []string {
 	return files
 }
 
-// buildQueryPrompt constructs the prompt for a query, handling output format variants.
-func buildQueryPrompt(question, index, outputFormat string) string {
-	formatInstr := ""
-	switch outputFormat {
-	case "md":
-		formatInstr = "Format your answer as clean Markdown with headings and bullet points."
-	case "marp":
-		formatInstr = "Format your answer as a Marp slide deck (--- slide separators, # for slide titles). Start with a title slide."
-	default:
+// buildQueryPrompt loads the query workflow template from query-workflow.md in
+// the vault root (falling back to the built-in default) and substitutes
+// runtime values for {{question}}, {{index}}, and {{format_instructions}}.
+func buildQueryPrompt(vaultPath, question, index, outputFormat string) string {
+	tmpl := loadWorkflow(vaultPath, "query-workflow.md", defaultQueryWorkflow)
+
+	formatInstr, ok := queryFormatInstructions[outputFormat]
+	if !ok {
 		formatInstr = "Answer in plain text, concise and direct."
 	}
 
-	return fmt.Sprintf(`You are a knowledge base assistant. Answer the question below using ONLY the provided wiki articles as your source.
-
-Always cite the source filename (e.g. "Source: article-name.md") at the end of your answer.
-
-%s
-
-Question: %s
-
-Current index for orientation:
-%s`, formatInstr, question, index)
+	tmpl = strings.ReplaceAll(tmpl, "{{question}}", question)
+	tmpl = strings.ReplaceAll(tmpl, "{{index}}", index)
+	tmpl = strings.ReplaceAll(tmpl, "{{format_instructions}}", formatInstr)
+	return tmpl
 }
 
 // Ingest copies a file or downloads a URL into raw/.

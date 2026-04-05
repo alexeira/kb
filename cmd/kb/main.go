@@ -207,15 +207,13 @@ func queryCmd() *cobra.Command {
 			}
 			vaultPath := vault.Resolve(cfg.Vault.Path)
 
-			result, err := wiki.Query(vaultPath, args[0], outFormat, outFile, provider, model)
+			result, err := wiki.Query(vaultPath, args[0], outFormat, outFile, provider, model, os.Stdout)
 			if err != nil {
 				return err
 			}
 
-			if outFile != "" {
-				fmt.Printf("Output written to %s\n", outFile)
-			} else {
-				fmt.Println(result.Answer)
+			if result.OutputFile != "" {
+				fmt.Printf("\nOutput written to %s\n", result.OutputFile)
 			}
 			return nil
 		},

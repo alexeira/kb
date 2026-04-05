@@ -110,7 +110,7 @@ func handleQuery(vaultPath string, provider llm.Provider) mcpgo.ToolHandlerFunc 
 			return mcp.NewToolResultError("question is required"), nil
 		}
 
-		result, err := wiki.Query(vaultPath, question, outputFormat, "", provider, "")
+		result, err := wiki.Query(vaultPath, question, outputFormat, "", provider, "", nil)
 		if err != nil {
 			return mcp.NewToolResultError(err.Error()), nil
 		}
