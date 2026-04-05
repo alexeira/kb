@@ -14,6 +14,7 @@ import (
 )
 
 const dashboardRefreshInterval = 30 * time.Second
+const infoMsgTimeout = 3 * time.Second
 
 // ---- Custom message types ----
 // All async operations return one of these via a tea.Cmd.
@@ -44,6 +45,7 @@ type saveConfigMsg struct {
 	cursor int
 }
 type spinnerTickMsg struct{}
+type clearInfoMsg struct{}
 type errMsg struct{ err error }
 type dashboardRefreshMsg struct{}
 type modelsLoadedMsg struct {
@@ -189,6 +191,13 @@ func loadModelsCmd(provider string) tea.Cmd {
 		models := llm.ListAvailableModels(provider)
 		return modelsLoadedMsg{provider: provider, models: models}
 	}
+}
+
+// clearInfoCmd schedules auto-dismissal of transient info messages.
+func clearInfoCmd() tea.Cmd {
+	return tea.Tick(infoMsgTimeout, func(_ time.Time) tea.Msg {
+		return clearInfoMsg{}
+	})
 }
 
 // dashboardRefreshCmd schedules the next periodic stats refresh.

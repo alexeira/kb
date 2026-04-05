@@ -83,11 +83,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Otherwise go to dashboard.
 		if m.Screen == ScreenCompiling {
 			m.Loading = false
-			return m, nil
+			return m, clearInfoCmd()
 		}
 		m.Loading = true
 		m.Screen = ScreenDashboard
-		return m, vaultStatsCmd(m.Config)
+		return m, tea.Batch(vaultStatsCmd(m.Config), clearInfoCmd())
+
+	case clearInfoMsg:
+		m.InfoMsg = ""
 
 	case modelsLoadedMsg:
 		m.ModelsCache[msg.provider] = msg.models
