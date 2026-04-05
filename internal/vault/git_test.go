@@ -64,6 +64,20 @@ func TestSyncWithNoManagedChangesDoesNothing(t *testing.T) {
 	}
 }
 
+func TestSyncWithoutGitRepoReturnsHelpfulError(t *testing.T) {
+	vaultPath := t.TempDir()
+	mkdirAll(t, filepath.Join(vaultPath, "wiki"))
+	writeFile(t, filepath.Join(vaultPath, "wiki", "_index.md"), "# Index updated\n")
+
+	_, err := Sync(vaultPath, "kb managed sync")
+	if err == nil {
+		t.Fatal("expected sync to fail without a git repository")
+	}
+	if !strings.Contains(err.Error(), "no git repository found") {
+		t.Fatalf("expected helpful missing git error, got %q", err)
+	}
+}
+
 func TestDetectSyncSetupWithoutRemote(t *testing.T) {
 	repoRoot := initGitRepo(t)
 	vaultPath := filepath.Join(repoRoot, "kb")

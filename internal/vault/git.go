@@ -29,12 +29,24 @@ type SyncSetup struct {
 // compiled into wiki/. Syncing the compiled wiki is sufficient.
 var managedPaths = []string{"wiki", "outputs", "assets"}
 
+// ManagedPaths returns the vault subdirectories that kb syncs to git.
+func ManagedPaths() []string {
+	paths := make([]string, len(managedPaths))
+	copy(paths, managedPaths)
+	return paths
+}
+
 // gitInit initialises a git repository at dir if one does not already exist.
 func gitInit(dir string) error {
 	if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
 		return nil // already a git repo
 	}
 	return run(dir, "git", "init")
+}
+
+// InitGit initialises a git repository at dir if one does not already exist.
+func InitGit(dir string) error {
+	return gitInit(dir)
 }
 
 // Sync stages all changes, commits them with message, rebases against remote,
@@ -49,7 +61,12 @@ func Sync(dir, message string) (SyncResult, error) {
 
 	gitRoot := gitRepoRoot(dir)
 	if gitRoot == "" {
-		gitRoot = dir
+		return res, fmt.Errorf(
+			"no git repository found for vault %s\n"+
+				"`kb` can still manage files locally, but `kb sync` requires a git repository.\n"+
+				"Run `git -C %s init` to create one, or place the vault inside an existing repository",
+			dir, dir,
+		)
 	}
 
 	paths := managedGitPaths(dir, gitRoot)
@@ -146,6 +163,12 @@ func gitRepoRoot(dir string) string {
 		return ""
 	}
 	return root
+}
+
+// DetectGitRoot returns the root of the git repository containing dir,
+// or empty string if dir is not inside a git repo.
+func DetectGitRoot(dir string) string {
+	return gitRepoRoot(dir)
 }
 
 // DetectSyncSetup inspects the vault repo and reports whether sync can push

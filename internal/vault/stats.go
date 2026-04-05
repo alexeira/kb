@@ -19,6 +19,10 @@ type Stats struct {
 // Gather computes vault statistics. All failures return zero values — stats
 // are informational and must never block normal operation.
 func Gather(vaultPath, remote, branch string) Stats {
+	if strings.TrimSpace(vaultPath) == "" {
+		return Stats{}
+	}
+
 	gitRoot := gitRepoRoot(vaultPath)
 	if gitRoot == "" {
 		gitRoot = vaultPath
@@ -100,7 +104,7 @@ func findTagged(vaultPath string, tags []string) []string {
 	out, err := exec.Command(
 		"rg", "--files-with-matches", "--ignore-case",
 		"--multiline", "--multiline-dotall",
-		`(?m)^tags:[\s\S]{0,500}?(- "?(` +pattern+`)"?)`,
+		`(?m)^tags:[\s\S]{0,500}?(- "?(`+pattern+`)"?)`,
 		vaultPath,
 		"--glob", "*.md",
 	).Output()

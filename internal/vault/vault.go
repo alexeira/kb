@@ -47,7 +47,7 @@ func Resolve(path string) string {
 	return path
 }
 
-// Scaffold creates the standard kb vault structure at root and initialises git.
+// Scaffold creates the standard kb vault structure at root.
 // It is idempotent: existing directories and files are not overwritten.
 func Scaffold(root string) error {
 	root = Resolve(root)
@@ -77,10 +77,6 @@ func Scaffold(root string) error {
 		if err := os.WriteFile(index, []byte(content), 0644); err != nil {
 			return fmt.Errorf("creating wiki/_index.md: %w", err)
 		}
-	}
-
-	if err := gitInit(root); err != nil {
-		return fmt.Errorf("initialising git: %w\nRun `git init %s` manually", err, root)
 	}
 
 	return nil

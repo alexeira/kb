@@ -38,6 +38,8 @@ kb ingest <file>    # add a file or URL to raw/
 kb sync             # git commit and push wiki changes
 ```
 
+`kb init` does not require Git. If the chosen vault lives inside an existing repository, `kb` reuses that repository for `kb sync`. If not, you can keep the vault local-only or opt into Git with `kb init --git <path>`.
+
 ## Recommended workflow
 
 The best way to feed `kb` is [Obsidian Web Clipper](https://obsidian.md/clipper) — the official browser extension that saves any web page directly into your vault as a Markdown note with clean frontmatter (title, source, author, description, tags).
