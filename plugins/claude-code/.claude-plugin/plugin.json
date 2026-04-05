@@ -1,0 +1,7 @@
+{
+  "name": "kb",
+  "version": "1.0.0",
+  "description": "Personal Knowledge Base manager for Obsidian vaults. Compile, query, lint and sync your wiki from any Claude Code session.",
+  "author": "alexeira",
+  "homepage": "https://github.com/alexeira/kb"
+}

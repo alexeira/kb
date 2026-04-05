@@ -1,0 +1,7 @@
+{
+  "kb": {
+    "command": "kb",
+    "args": ["serve"],
+    "env": {}
+  }
+}
