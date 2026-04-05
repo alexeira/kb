@@ -6,6 +6,12 @@ A CLI + MCP server that compiles raw notes into an organized personal wiki using
 
 Notes live as plain Markdown in an Obsidian vault. `kb` reads unprocessed files, runs them through an LLM, and writes structured wiki articles back to disk. No database — the wiki is the database.
 
+Inspired by the note-taking workflow recommended by [@karpathy](https://x.com/karpathy) and built around [Obsidian](https://obsidian.md) as the note-taking layer.
+
+## Screenshot
+
+![kb TUI dashboard](assets/screenshot.png)
+
 ## Requirements
 
 - Go 1.24+
