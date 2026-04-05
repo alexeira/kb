@@ -5,6 +5,6 @@
   "author": "alexeira",
   "mcp": {
     "command": "kb",
-    "args": ["serve"]
+    "args": ["mcp"]
   }
 }

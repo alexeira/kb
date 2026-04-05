@@ -17,6 +17,9 @@ import (
 	"github.com/alexeira/kb/internal/wiki"
 )
 
+// Version is set at build time via -ldflags "-X main.Version=x.y.z".
+var Version = "dev"
+
 func main() {
 	if err := rootCmd().Execute(); err != nil {
 		os.Exit(1)
@@ -24,6 +27,8 @@ func main() {
 }
 
 func rootCmd() *cobra.Command {
+	cobra.EnableCommandSorting = false
+
 	root := &cobra.Command{
 		Use:   "kb",
 		Short: "Personal Knowledge Base manager for Obsidian vaults",
@@ -52,8 +57,24 @@ Run without arguments to open the interactive TUI dashboard.`,
 		syncCmd(),
 		openCmd(),
 		configCmd(),
-		serveCmd(),
+		mcpCmd(),
+		versionCmd(),
 	)
+
+	// Override help so it appears last in the command list.
+	root.SetHelpCommand(&cobra.Command{
+		Use:   "help [command]",
+		Short: "Help about any command",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			target, _, err := cmd.Root().Find(args)
+			if target == nil || err != nil {
+				cmd.Printf("Unknown help topic %#q\n", args)
+				return cmd.Root().Usage()
+			}
+			target.InitDefaultHelpFlag()
+			return target.Help()
+		},
+	})
 
 	return root
 }
@@ -65,7 +86,7 @@ func initCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "init [path]",
-		Short: "Initialise a new kb vault",
+		Short: "Initialise a new kb vault (default: ~/kb)",
 		Long:  "Creates raw/, wiki/, outputs/, assets/ directories, writes the first wiki/_index.md, and optionally initialises git.",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -126,8 +147,8 @@ func printGitNextSteps(vaultPath string, includeInit bool) {
 
 func compileCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "compile",
-		Short: "Compile raw/ → wiki/ using the configured LLM",
+		Use:   "compile [--model <model>]",
+		Short: "Compile raw/ → wiki/ using the LLM configured in kb config",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := config.Load()
 			if err != nil {
@@ -160,8 +181,8 @@ func compileCmd() *cobra.Command {
 
 func queryCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "query \"<question>\"",
-		Short: "Ask a question against the wiki",
+		Use:   "query \"<question>\" [--out <format>]",
+		Short: "Ask a question against the wiki (streams output to terminal)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := config.Load()
@@ -233,7 +254,7 @@ func lintCmd() *cobra.Command {
 func syncCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "sync [message]",
-		Short: "Stage, commit, rebase, and push vault changes",
+		Short: "Stage, commit and push vault changes to git remote",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := config.Load()
@@ -288,7 +309,7 @@ func openCmd() *cobra.Command {
 func configCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "config",
-		Short: "Show or edit ~/.config/kb/config.toml",
+		Short: "Show current configuration (~/.config/kb/config.toml)",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			p, err := config.Path()
 			if err != nil {
@@ -315,14 +336,26 @@ func configCmd() *cobra.Command {
 	}
 }
 
-// ---- kb serve ----
+// ---- kb mcp ----
 
-func serveCmd() *cobra.Command {
+func mcpCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "serve",
-		Short: "Start the MCP server on stdio for Claude Code / OpenCode",
+		Use:   "mcp",
+		Short: "Start the MCP stdio server (used by Claude Code and OpenCode)",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return internalmcp.Serve()
+		},
+	}
+}
+
+// ---- kb version ----
+
+func versionCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "version",
+		Short: "Print the version",
+		Run: func(cmd *cobra.Command, args []string) {
+			fmt.Println("kb version", Version)
 		},
 	}
 }

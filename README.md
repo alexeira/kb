@@ -38,8 +38,8 @@ kb query "..." --out md  # stream answer and auto-save to outputs/<slug>.md
 kb lint                  # check for broken links and orphan articles
 kb sync                  # git commit and push vault changes
 kb open                  # open the vault in Obsidian
-kb config                # show or edit ~/.config/kb/config.toml
-kb serve                 # start the MCP server on stdio
+kb config                # show current configuration
+kb mcp                   # start the MCP server on stdio
 ```
 
 `kb init` does not require Git. If the chosen vault lives inside an existing repository, `kb` reuses that repository for `kb sync`. If not, you can keep the vault local-only or opt into Git with `kb init --git <path>`.

@@ -1,7 +1,7 @@
 {
   "kb": {
     "command": "kb",
-    "args": ["serve"],
+    "args": ["mcp"],
     "env": {}
   }
 }
