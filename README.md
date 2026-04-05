@@ -96,6 +96,43 @@ Add to `.mcp.json`:
 
 See `plugins/opencode/` for the OpenCode plugin configuration.
 
+## Roadmap
+
+### Current state
+
+| Feature | CLI | TUI |
+|---------|-----|-----|
+| `kb compile` | ✅ | ✅ |
+| `kb sync` | ✅ | ✅ |
+| `kb query` | ✅ streaming | ❌ not yet |
+| `kb lint` | ✅ reports issues | ⚠️ display only, no actions |
+| `kb ingest <file>` | ⚠️ copies to raw/, no tag | ❌ not yet |
+| `kb ingest <url>` | ❌ raw HTML, no conversion | ❌ not yet |
+| MCP server | ✅ | — |
+| Claude Code plugin | ⚠️ untested | — |
+| OpenCode plugin | ⚠️ untested | — |
+| Codex plugin | ❌ not yet | — |
+
+### Near term
+
+- **Fix ingest** — tag ingested files as `raw` in frontmatter; disable URL ingest until HTML→Markdown conversion is implemented
+- **Query in TUI** — interactive question/answer inside the dashboard
+- **Lint actions in TUI** — act on issues: create missing articles, fix broken links
+- **Plugin setup wizard** — TUI screen to configure Claude Code, OpenCode, and Codex plugins
+- **Validate plugins** — test and polish Claude Code and OpenCode plugin configs
+
+### Later
+
+- **Ingest URLs** — convert HTML to clean Markdown with frontmatter (title, source, author) matching Web Clipper output
+- **Ingest PDFs and images** — extract text and metadata into raw/
+- **Ingest GitHub repos** — clone and extract README + key files
+- **Codex plugin** — parity with Claude Code and OpenCode
+- **More providers** — Cursor, Windsurf, VS Code + Copilot, Zed, Gemini CLI, Kimi CLI
+- **Smart lint** — LLM-assisted fixes: suggest articles for broken links, find cross-article inconsistencies
+- **Charts output** — mermaid diagrams from query results, filed back into wiki/
+- **Release pipeline** — pre-built binaries for linux/amd64, linux/arm64, darwin/amd64, darwin/arm64, windows/amd64
+- **Landing page** — with screenshots and install instructions
+
 ## License
 
 MIT
