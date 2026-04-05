@@ -1,8 +1,16 @@
 # kb
 
+---
+
+<p align="center">
+  <img src="assets/kb.svg" alt="kb" width="120" />
+</p>
+
 A CLI + MCP server that compiles raw notes into an organized personal wiki using an LLM, and exposes that wiki to AI coding assistants like Claude Code and OpenCode.
 
 Notes live as plain Markdown in an Obsidian vault. `kb` reads unprocessed files, runs them through an LLM, and writes structured wiki articles back to disk. No database — the wiki is the database.
+
+---
 
 ## Requirements
 
