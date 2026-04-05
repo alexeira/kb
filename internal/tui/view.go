@@ -19,15 +19,17 @@ func (m Model) View() string {
 	sb.WriteString(titleStyle.Render(m.GetScreenTitle()))
 	sb.WriteString("\n")
 
-	// Error / info banners (shown on dashboard).
-	if m.ErrorMsg != "" {
-		sb.WriteString(errorStyle.Render("  Error: "+m.ErrorMsg) + "\n\n")
-	}
-	if m.WarningMsg != "" {
-		sb.WriteString(warningStyle.Render("  "+m.WarningMsg) + "\n\n")
-	}
-	if m.InfoMsg != "" {
-		sb.WriteString(infoStyle.Render("  "+m.InfoMsg) + "\n\n")
+	// Error / info banners — skipped for dashboard (it renders them at the bottom).
+	if m.Screen != ScreenDashboard {
+		if m.ErrorMsg != "" {
+			sb.WriteString(errorStyle.Render("  Error: "+m.ErrorMsg) + "\n\n")
+		}
+		if m.WarningMsg != "" {
+			sb.WriteString(warningStyle.Render("  "+m.WarningMsg) + "\n\n")
+		}
+		if m.InfoMsg != "" {
+			sb.WriteString(infoStyle.Render("  "+m.InfoMsg) + "\n\n")
+		}
 	}
 
 	switch m.Screen {
@@ -114,6 +116,12 @@ func (m Model) viewDashboard() string {
 	// Status/warnings below navigation — never shift the menu above
 	if warning := m.dashboardWarning(); warning != "" {
 		sb.WriteString("\n  " + warningStyle.Render(warning) + "\n")
+	} else if m.WarningMsg != "" {
+		sb.WriteString("\n  " + warningStyle.Render(m.WarningMsg) + "\n")
+	} else if m.ErrorMsg != "" {
+		sb.WriteString("\n  " + errorStyle.Render("Error: "+m.ErrorMsg) + "\n")
+	} else if m.InfoMsg != "" {
+		sb.WriteString("\n  " + infoStyle.Render(m.InfoMsg) + "\n")
 	} else if !m.Loading && m.gitSyncWarningNeeded() {
 		sb.WriteString("\n  " + warningStyle.Render("Sync setup incomplete.") + " " +
 			mutedStyle.Render("Open Settings to configure remote/upstream.") + "\n")
@@ -557,7 +565,7 @@ func (m Model) llmLine() string {
 	case "opencode":
 		effort = cfg.Reasoning.OpenCode.Effort
 	}
-	if effort != "" {
+	if effort != "" && llm.SupportsEffort(provider, cfg.Provider.Model) {
 		parts = append(parts, strings.Title(effort)+" Effort") //nolint:staticcheck
 	}
 
