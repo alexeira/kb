@@ -190,6 +190,12 @@ func DetectSyncSetup(dir, remote, branch string) SyncSetup {
 		if _, err := cmdOutput(dir, "git", "remote", "get-url", remote); err == nil {
 			setup.RemoteConfigured = true
 		}
+	} else {
+		// No specific remote in kb config — treat as ready if the repo has any remote.
+		// This covers vaults that are subdirectories of an existing repo (e.g. ~/obsidian/kb).
+		if out, err := cmdOutput(dir, "git", "remote"); err == nil && strings.TrimSpace(out) != "" {
+			setup.RemoteConfigured = true
+		}
 	}
 
 	upstream, err := cmdOutput(dir, "git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
