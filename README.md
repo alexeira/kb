@@ -28,17 +28,27 @@ go build -o kb ./cmd/kb
 ## Usage
 
 ```bash
-kb                  # open TUI dashboard
-kb init <path>      # initialize a vault at the given path
-kb config           # configure provider, model, and vault
-kb compile          # compile raw notes into wiki articles
-kb query "..."      # ask a question against the wiki
-kb lint             # check for broken links and orphan articles
-kb ingest <file>    # add a file or URL to raw/
-kb sync             # git commit and push wiki changes
+kb                       # open TUI dashboard
+kb init <path>           # initialize a vault at the given path
+kb config                # configure provider, model, and vault
+kb compile               # compile raw notes into wiki articles
+kb query "..."           # ask a question against the wiki (streams output)
+kb query "..." --out md  # stream answer and auto-save to outputs/<slug>.md
+kb lint                  # check for broken links and orphan articles
+kb ingest <file>         # add a file or URL to raw/
+kb sync                  # git commit and push wiki changes
 ```
 
 `kb init` does not require Git. If the chosen vault lives inside an existing repository, `kb` reuses that repository for `kb sync`. If not, you can keep the vault local-only or opt into Git with `kb init --git <path>`.
+
+### Customizing prompts
+
+`kb init` writes two workflow files to the vault root:
+
+- `workflow.md` — controls how raw notes are compiled into wiki articles. Supports `{{index}}`, `{{wiki_dir}}`, and `{{source_files}}` placeholders.
+- `query-workflow.md` — controls how questions are answered. Supports `{{question}}`, `{{index}}`, and `{{format_instructions}}` placeholders.
+
+Edit these files to tune the LLM behavior without touching Go source. If a file is missing, `kb` falls back to the built-in defaults.
 
 ## Recommended workflow
 
