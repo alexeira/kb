@@ -1,7 +1,10 @@
 package wiki
 
 import (
+	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -17,19 +20,31 @@ type Frontmatter struct {
 }
 
 // hasFrontmatter reports whether data starts with a YAML front matter block.
+// Uses the same 32-byte tolerance window as hasFrontmatterTag.
 func hasFrontmatter(data string) bool {
-	return strings.HasPrefix(strings.TrimLeft(data, "\n"), "---")
+	const searchWindow = 32
+	if len(data) > searchWindow {
+		data = data[:searchWindow]
+	}
+	return strings.Contains(data, "---")
 }
 
 // hasFrontmatterTag reports whether the file content has the given tag in its
-// frontmatter. Works even when the frontmatter closing --- is missing (Obsidian
-// Web Clipper sometimes omits it). Scans at most the first 4000 bytes.
+// frontmatter. Tolerates leading junk bytes before the opening "---" (e.g. a
+// stray character from a corrupted save) by searching within the first 32 bytes.
+// Works even when the closing --- is missing (Obsidian Web Clipper omits it).
 func hasFrontmatterTag(content, tag string) bool {
-	content = strings.TrimLeft(content, "\n")
-	if !strings.HasPrefix(content, "---") {
+	const searchWindow = 32
+	window := content
+	if len(window) > searchWindow {
+		window = content[:searchWindow]
+	}
+	start := strings.Index(window, "---")
+	if start < 0 {
 		return false
 	}
-	// Find closing ---; if absent, scan up to 4000 bytes of the file head.
+	content = content[start:]
+
 	scan := content
 	if idx := strings.Index(content[3:], "\n---"); idx >= 0 {
 		scan = content[:3+idx]
@@ -145,20 +160,71 @@ func parseFrontmatter(content string) Frontmatter {
 	return fm
 }
 
-// MarkAsProcessed adds tags: ["processed"] to a file's front matter.
-// If the file has no front matter, a minimal block is prepended.
-func MarkAsProcessed(path string) error {
-	data, err := os.ReadFile(path)
+// MarkAsProcessed adds "processed" to a file's tags, preserving existing tags.
+// It tries the Obsidian CLI first (safe, format-preserving) and falls back to
+// direct file editing when the CLI is unavailable or Obsidian is not running.
+// vaultPath is needed to compute the vault-relative path for the CLI.
+func MarkAsProcessed(vaultPath, filePath string) error {
+	// Parse current tags so we can build the new list.
+	fm, _ := ReadFrontmatter(filePath)
+	newTags := appendTag(fm.Tags, "processed")
+
+	// Try Obsidian CLI first.
+	if err := markProcessedViaCLI(vaultPath, filePath, newTags); err == nil {
+		return nil
+	}
+
+	// Fallback: edit the file directly.
+	return markProcessedDirect(filePath, newTags)
+}
+
+// markProcessedViaCLI delegates the tag update to the Obsidian CLI.
+// Requires Obsidian to be running; returns an error if unavailable.
+func markProcessedViaCLI(vaultPath, filePath string, newTags []string) error {
+	if _, err := exec.LookPath("obsidian"); err != nil {
+		return err
+	}
+	relPath, err := filepath.Rel(vaultPath, filePath)
+	if err != nil {
+		return err
+	}
+	value := strings.Join(newTags, ",")
+	out, err := exec.Command("obsidian", "property:set",
+		"name=tags",
+		"value="+value,
+		"type=list",
+		"path="+relPath,
+	).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("obsidian CLI: %s", strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// markProcessedDirect edits the file's frontmatter directly in Go.
+func markProcessedDirect(filePath string, newTags []string) error {
+	data, err := os.ReadFile(filePath)
 	if err != nil {
 		return err
 	}
 	content := string(data)
 	if !hasFrontmatter(content) {
-		content = "---\ntags: [\"processed\"]\n---\n" + content
+		tagLine := `tags: ["` + strings.Join(newTags, `", "`) + `"]`
+		content = "---\n" + tagLine + "\n---\n" + content
 	} else {
-		content = replaceFrontmatterTags(content, []string{"processed"})
+		content = replaceFrontmatterTags(content, newTags)
 	}
-	return os.WriteFile(path, []byte(content), 0644)
+	return os.WriteFile(filePath, []byte(content), 0644)
+}
+
+// appendTag returns tags with tag appended if not already present.
+func appendTag(tags []string, tag string) []string {
+	for _, t := range tags {
+		if strings.EqualFold(t, tag) {
+			return tags
+		}
+	}
+	return append(tags, tag)
 }
 
 // replaceFrontmatterTags rewrites the tags field in YAML front matter.
