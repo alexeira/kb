@@ -129,12 +129,22 @@ func isProcessed(path string) bool {
 }
 
 // hasFrontmatterTag reports whether the file content has the given tag in its
-// frontmatter. Handles unclosed frontmatter (Obsidian Web Clipper omits ---).
+// frontmatter. Tolerates leading junk bytes or whitespace before the opening
+// "---" (e.g. a stray character from a corrupted save). Searches for the
+// first "---" within the first 32 bytes so we don't scan the whole file.
 func hasFrontmatterTag(content, tag string) bool {
-	content = strings.TrimLeft(content, "\n")
-	if !strings.HasPrefix(content, "---") {
+	// Find the opening "---" within the first 32 bytes.
+	const searchWindow = 32
+	window := content
+	if len(window) > searchWindow {
+		window = content[:searchWindow]
+	}
+	start := strings.Index(window, "---")
+	if start < 0 {
 		return false
 	}
+	content = content[start:]
+
 	scan := content
 	if idx := strings.Index(content[3:], "\n---"); idx >= 0 {
 		scan = content[:3+idx]
