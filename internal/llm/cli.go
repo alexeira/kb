@@ -1,8 +1,10 @@
 package llm
 
 import (
+	"bufio"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -60,7 +62,7 @@ func DetectCLIs() []string {
 
 // Run executes the LLM CLI with the given prompt and options.
 // File contents are appended to the prompt before sending.
-// Token counts are not available from CLI providers — they are always zero.
+// When opts.Writer is set, output is streamed there and Response.Text is empty.
 func (p *CLIProvider) Run(prompt string, opts RunOptions) (Response, error) {
 	fullPrompt := prompt
 	if len(opts.Files) > 0 {
@@ -81,23 +83,24 @@ func (p *CLIProvider) Run(prompt string, opts RunOptions) (Response, error) {
 	if model == "" {
 		model = p.Model
 	}
+
+	if opts.Writer != nil {
+		return p.runStreaming(model, fullPrompt, opts)
+	}
+	return p.runCapture(model, fullPrompt, opts)
+}
+
+// runCapture is the original blocking path: collect all output, parse, return.
+func (p *CLIProvider) runCapture(model, fullPrompt string, opts RunOptions) (Response, error) {
 	args := p.buildArgs(model, fullPrompt)
 	cmd := exec.Command(p.Binary, args...)
-	// Never write to os.Stderr directly — the TUI controls the terminal and any
-	// output leaking from the subprocess corrupts the display. Capture stderr so
-	// it can be included in error messages instead.
 	var stderrBuf strings.Builder
 	cmd.Stderr = &stderrBuf
 	cmd.Env = append([]string{}, os.Environ()...)
 
 	out, err := cmd.Output()
 	if err != nil {
-		name := filepath.Base(p.Binary)
-		hint := stderrBuf.String()
-		if hint != "" {
-			return Response{}, fmt.Errorf("%s failed: %s", name, strings.TrimSpace(hint))
-		}
-		return Response{}, fmt.Errorf("%s failed — check authentication (run `%s login` if needed)", name, name)
+		return Response{}, p.execError(err, stderrBuf.String())
 	}
 
 	resp := p.parseOutput(filepath.Base(p.Binary), out)
@@ -109,6 +112,89 @@ func (p *CLIProvider) Run(prompt string, opts RunOptions) (Response, error) {
 	}
 
 	return resp, nil
+}
+
+// runStreaming pipes output to opts.Writer as it arrives.
+// For claude: drops --output-format json so the CLI writes plain text to stdout.
+// For opencode/codex: parses JSONL line-by-line and extracts text tokens.
+// If opts.OutFile is set, output is tee'd to the file as well.
+func (p *CLIProvider) runStreaming(model, fullPrompt string, opts RunOptions) (Response, error) {
+	args := p.buildStreamArgs(model, fullPrompt)
+	cmd := exec.Command(p.Binary, args...)
+	var stderrBuf strings.Builder
+	cmd.Stderr = &stderrBuf
+	cmd.Env = append([]string{}, os.Environ()...)
+
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return Response{}, fmt.Errorf("stdout pipe: %w", err)
+	}
+	if err := cmd.Start(); err != nil {
+		return Response{}, p.execError(err, stderrBuf.String())
+	}
+
+	dest := opts.Writer
+	if opts.OutFile != "" {
+		f, err := os.Create(opts.OutFile)
+		if err != nil {
+			return Response{}, fmt.Errorf("creating %s: %w", opts.OutFile, err)
+		}
+		defer f.Close()
+		dest = io.MultiWriter(opts.Writer, f)
+	}
+
+	binaryName := filepath.Base(p.Binary)
+	switch binaryName {
+	case "opencode", "codex":
+		p.streamJSONL(stdout, dest, binaryName)
+	default:
+		// claude and unknowns: plain text, pipe directly.
+		io.Copy(dest, stdout) //nolint:errcheck
+	}
+
+	if err := cmd.Wait(); err != nil {
+		return Response{}, p.execError(err, stderrBuf.String())
+	}
+
+	return Response{}, nil
+}
+
+// streamJSONL reads JSONL from r, extracts text tokens for the given provider,
+// and writes them to w as they arrive.
+func (p *CLIProvider) streamJSONL(r io.Reader, w io.Writer, binaryName string) {
+	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 1<<20), 1<<20) // 1 MB per line
+	for scanner.Scan() {
+		line := scanner.Bytes()
+		switch binaryName {
+		case "codex":
+			var event codexJSONLine
+			if err := json.Unmarshal(line, &event); err != nil {
+				continue
+			}
+			if event.Type == "item.completed" && event.Item != nil &&
+				event.Item.Type == "agent_message" && event.Item.Text != "" {
+				fmt.Fprint(w, event.Item.Text)
+			}
+		case "opencode":
+			var event opencodeJSONLine
+			if err := json.Unmarshal(line, &event); err != nil {
+				continue
+			}
+			if event.Type == "text" && event.Part != nil && event.Part.Text != "" {
+				fmt.Fprint(w, event.Part.Text)
+			}
+		}
+	}
+}
+
+// execError builds a consistent error from a failed exec.Command.
+func (p *CLIProvider) execError(err error, stderr string) error {
+	name := filepath.Base(p.Binary)
+	if hint := strings.TrimSpace(stderr); hint != "" {
+		return fmt.Errorf("%s failed: %s", name, hint)
+	}
+	return fmt.Errorf("%s failed — check authentication (run `%s login` if needed)", name, name)
 }
 
 // claudeJSONOutput is the shape of `claude -p --output-format json`.
@@ -221,6 +307,30 @@ func (p *CLIProvider) parseOutput(binaryName string, raw []byte) Response {
 	}
 
 	return Response{Text: strings.TrimSpace(string(raw))}
+}
+
+// buildStreamArgs is like buildArgs but omits structured output flags so that
+// the CLI writes plain text (claude) or JSONL (opencode/codex) to stdout
+// in real time rather than buffering a full JSON envelope.
+func (p *CLIProvider) buildStreamArgs(model, prompt string) []string {
+	binaryName := filepath.Base(p.Binary)
+	switch binaryName {
+	case "claude":
+		// Drop --output-format json: claude then streams plain text to stdout.
+		args := []string{"-p", "--no-session-persistence"}
+		m := mapModelClaudeCLI(model)
+		if m != "" {
+			args = append(args, "--model", m)
+		}
+		if effort := p.claudeEffort(model); effort != "" {
+			args = append(args, "--effort", effort)
+		}
+		args = append(args, prompt)
+		return args
+	default:
+		// opencode and codex already emit JSONL line-by-line; same args as capture.
+		return p.buildArgs(model, prompt)
+	}
 }
 
 // buildArgs constructs the CLI argument list for the given binary.
