@@ -78,7 +78,7 @@ func Compile(vaultPath string, provider llm.Provider, model string, progressFn f
 
 	progress("Marking files as processed...")
 	for _, src := range sourceFiles {
-		if markErr := MarkAsProcessed(src); markErr != nil {
+		if markErr := MarkAsProcessed(vaultPath, src); markErr != nil {
 			fmt.Fprintf(os.Stderr, "warning: could not mark %s as processed: %v\n",
 				filepath.Base(src), markErr)
 		} else {
@@ -192,92 +192,18 @@ func fileIsProcessed(path string) bool {
 	return hasFrontmatterTag(string(data), "processed")
 }
 
-// buildCompilePrompt constructs the LLM prompt for a compile run.
-// It includes the current taxonomy/index so the LLM respects the existing structure.
+// buildCompilePrompt loads the compile workflow template from workflow.md in
+// the vault root (falling back to the built-in default) and substitutes
+// runtime values for the {{index}}, {{wiki_dir}}, and {{source_files}} placeholders.
 func buildCompilePrompt(vaultPath, currentIndex string, sourceFiles []string) string {
+	tmpl := loadWorkflow(vaultPath, "workflow.md", defaultCompileWorkflow)
 	wikiDir := filepath.Join(vaultPath, "wiki")
-	fileList := strings.Join(sourceFiles, "\n  - ")
+	fileList := "  - " + strings.Join(sourceFiles, "\n  - ")
 
-	return fmt.Sprintf(`You are compiling raw Obsidian notes into an organized personal wiki.
-
-## Current taxonomy (_index.md)
-
-%s
-
-## Wiki directory: %s
-
-## Source files to process
-
-  - %s
-
-## Instructions
-
-For each source file:
-
-1. Read its frontmatter (title, source, author, published, description, tags) and body.
-
-2. Choose a folder in wiki/ that fits the content topic.
-   - Match an EXISTING folder from the taxonomy above whenever possible.
-   - If no existing folder fits, create a new one (use lowercase-hyphenated names).
-   - Example paths: wiki/golang/, wiki/react/hooks/, wiki/tools/cli/
-
-3. Output one wiki article per source file as a fenced markdown block.
-   The FIRST comment line must declare the output path relative to the vault root.
-
-Format:
-
-`+"```"+`markdown
-<!-- path: wiki/<folder>/<slug>.md -->
----
-title: "<from source>"
-source: "<from source>"
-author: "<from source>"
-published: "<from source>"
-description: "<from source>"
-tags: ["<folder-name>"]
----
-
-# Title
-
-Concise, well-structured note. Include [[backlinks]] to related wiki articles where relevant.
-Key concepts, insights, and takeaways from the source.
-`+"```"+`
-
-4. After ALL articles, output an updated _index.md in this EXACT format:
-
-`+"```"+`markdown
-<!-- path: wiki/_index.md -->
-# KB Taxonomy
-
-> Managed automatically by the compile agent. Do not edit manually.
-> Last updated: <ISO date>
-
-## Folder Structure
-
-| Folder | Description | Notes |
-|--------|-------------|-------|
-| `+"`wiki/<folder>/`"+` | <one-line description> | <count> |
-
-## Available Tags
-
-| Tag | Folder | Description |
-|-----|--------|-------------|
-| `+"`<tag>`"+` | `+"`wiki/<folder>/`"+` | <description> |
-
-## Subdivision Rules
-
-- Tags always mirror the folder the note lives in.
-- When a folder reaches ~8 notes and clear sub-topics emerge, create subdirectories.
-- `+"`processed`"+` is reserved exclusively for raw files — never use it in wiki notes.
-`+"```"+`
-
-Rules for the index:
-- Count ALL existing articles per folder (not just ones compiled now).
-- Preserve folders already in the taxonomy that you did not touch.
-- Do NOT list individual article links — only folders and tags.
-
-Output ONLY the fenced blocks. No commentary before or after.`,
-		currentIndex, wikiDir, fileList)
+	tmpl = strings.ReplaceAll(tmpl, "{{index}}", currentIndex)
+	tmpl = strings.ReplaceAll(tmpl, "{{wiki_dir}}", wikiDir)
+	tmpl = strings.ReplaceAll(tmpl, "{{source_files}}", fileList)
+	return tmpl
 }
 
 // writeWikiArticles parses the LLM response and writes each article to the

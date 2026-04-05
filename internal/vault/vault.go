@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/alexeira/kb/internal/wiki"
 )
 
 // Detect walks up the directory tree from dir until it finds a vault root
@@ -77,6 +79,10 @@ func Scaffold(root string) error {
 		if err := os.WriteFile(index, []byte(content), 0644); err != nil {
 			return fmt.Errorf("creating wiki/_index.md: %w", err)
 		}
+	}
+
+	if err := wiki.WriteDefaultWorkflows(root); err != nil {
+		return fmt.Errorf("creating workflow files: %w", err)
 	}
 
 	return nil
